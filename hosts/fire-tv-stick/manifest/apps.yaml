@@ -150,6 +150,23 @@ apps:
     update_mechanism: appstore
     note: installed and signed in (2026-09-19), pointed at http://192.168.68.55:8096 (jellyfin.home.arpa works over http:// from other clients; not yet confirmed the Fire TV itself resolves it -- using the direct IP for now)
 
+  - name: VLC
+    upstream: https://www.videolan.org/vlc/download-android.html
+    # Offline player for media copied onto the USB drive's Movies/ and TV/
+    # folders (Jellyfin's Fire TV client only streams from a server; it
+    # can't play local files). Sideloaded over LAN ADB while the stick was
+    # on a network with no internet -- the Mac downloaded the APK through
+    # its own connection.
+    package: org.videolan.vlc
+    version: "3.7.1"
+    artifact: VLC-Android-3.7.1-armeabi-v7a.apk
+    source_url: https://get.videolan.org/vlc-android/3.7.1/VLC-Android-3.7.1-armeabi-v7a.apk
+    architecture: armeabi-v7a (confirmed primaryCpuAbi on device)
+    checksum: sha256 a6a7f940e4bd190c9a70f3f0dc97c1c402c10200af20edac7a1d452b24abd8a0 (matches upstream .sha256)
+    install_source: sideload (official VideoLAN download)
+    update_mechanism: manual
+    status: INSTALLED (2026-11-26). Storage access pre-granted via adb (READ/WRITE_EXTERNAL_STORAGE, MANAGE_EXTERNAL_STORAGE appop). Media folders /storage/DF3B-5BC7/Movies and /storage/DF3B-5BC7/TV.
+
   - name: RetroArch (Fixed) -- REMOVED (2026-09-21)
     upstream: n/a -- was home-built, source formerly in ../retroarch-launcher-app/
     # Was a one-Activity trampoline launching RetroArch with -e CONFIGFILE

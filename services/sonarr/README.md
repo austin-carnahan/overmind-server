@@ -24,3 +24,26 @@ Automatic imports must not bypass the [ingestion gate](../ingestion/README.md).
 Begin with copy-and-verify imports; enable hardlinks only after testing that
 Sonarr, Transmission, and the filesystem actually share a compatible mount
 view — separate bind mounts can silently prevent linking even on one SSD.
+
+## Quality profile and size limits
+
+Profile **Default** (id 6, the one Seerr requests use) allows SDTV through
+1080p (HDTV, WEB-DL, WEBRip, Bluray-720p, Bluray-1080p); no Remux, no 2160p.
+Every 1080p quality is capped at **38 MB/min** (preferred 15), about 1.6 GB
+for a 42-minute episode, so files stay modest.
+
+**Bluray-1080p allowed since 2026-11-29.** It had been left out, which blocked
+older shows entirely: their complete-season packs are almost always Bluray
+rips. Supernatural S05 had 77 search results and none were approved; Twin Peaks
+sat at 0/48 since September. Bluray-1080p now has the same 38 MB/min cap as the
+other 1080p qualities (it had defaulted to 155), so large Bluray encodes are
+still rejected and compact x265 season packs get through.
+
+Rollback: the previous profile and quality definitions were saved on
+`overmind-01` in `~/sonarr-backup-20261129-100242/`
+(`qualityprofile-6.json`, `qualitydefinition.json`). PUT them back to
+`/api/v3/qualityprofile/6` and `/api/v3/qualitydefinition/<id>`, or untick
+Bluray-1080p in Settings › Profiles › Default.
+
+Verify: Settings › Quality shows Bluray-1080p max 38; a series search for an
+older show returns approved releases (Activity › Queue fills).
