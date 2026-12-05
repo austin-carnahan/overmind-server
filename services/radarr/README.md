@@ -83,7 +83,7 @@ You Can See Everything (digital release 2026-11-24, CAM copy until then).
 
 ```sh
 # austin's crontab on overmind-01
-40 6 * * * /opt/overmind/services/radarr/promote-early-release.sh >> /var/lib/overmind/radarr/promote-early-release.log 2>&1
+40 6 * * * /opt/overmind/services/radarr/promote-early-release.sh >> /var/lib/overmind/radarr-promote/promote.log 2>&1
 ```
 
 Verify: `promote-early-release.sh --dry-run` lists what it would switch, or
