@@ -41,14 +41,25 @@ Chosen over a custom script and over decluttarr (2026-12-05):
 
 ## First-time setup (in the WebUI)
 
-Open `http://overmind-01:11011` over Tailscale and create the admin account
-on first visit (Cleanuparr has its own login; nothing is stored here).
+Open <http://cleanuparr.home.arpa> (Caddy → `cleanuparr:11011`; direct
+fallback `http://overmind-01:11011`) and create the admin account on first
+visit (Cleanuparr has its own login; nothing is stored here).
+
+The URLs Cleanuparr itself connects to are the containers' names on the
+shared Docker network, the same ones Caddy proxies to. That keeps the
+connections working when AdGuard or Caddy is down. The `.home.arpa` pages
+are for you, in the browser:
+
+| App | Cleanuparr connects to | Browser page | Where to find what it needs |
+| --- | --- | --- | --- |
+| Sonarr | `http://sonarr:8989` | <http://sonarr.home.arpa> | API key: Settings → General |
+| Radarr | `http://radarr:7878` | <http://radarr.home.arpa> | API key: Settings → General |
+| Transmission | `http://gluetun:9091` | <http://transmission.home.arpa> | Login: `USER`/`PASS` in `services/transmission/.env` (same one the browser page asks for) |
 
 1. **Settings → General → Dry Run: on.** Do this before connecting anything.
-2. **Arr apps:** Sonarr `http://sonarr:8989`, Radarr `http://radarr:7878`,
-   each with its API key (Settings → General in that app).
-3. **Download client:** Transmission, `http://gluetun:9091`, username and
-   password from `services/transmission/.env`. Run its Test.
+2. **Arr apps:** add Sonarr and Radarr with the URLs and API keys above.
+3. **Download client:** Transmission, with the URL and login above. Run its
+   Test.
 4. **Malware Blocker:** on for Sonarr and Radarr with the project's hosted
    blocklist; "Delete if all files blocked".
 5. **Queue Cleaner → Failed imports:** max strikes 3, include patterns

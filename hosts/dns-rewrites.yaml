@@ -56,6 +56,8 @@ rewrites:
     target: overmind-01.home.arpa
   - name: maintainerr.home.arpa
     target: overmind-01.home.arpa
+  - name: cleanuparr.home.arpa
+    target: overmind-01.home.arpa
   - name: inference.home.arpa
     target: overmind-01.home.arpa # service-oriented name, deliberately not
     # pointed at cerebrate-pixel6 directly — Overmind is the gateway, and

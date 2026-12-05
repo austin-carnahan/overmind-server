@@ -42,6 +42,10 @@ http://maintainerr.home.arpa {
 	reverse_proxy maintainerr:6246
 }
 
+http://cleanuparr.home.arpa {
+	reverse_proxy cleanuparr:11011
+}
+
 # Service-oriented name, deliberately not tied to which physical node
 # actually serves inference today (cerebrate-pixel6, via a loopback-only
 # reverse SSH tunnel terminating on the Overmind host at 127.0.0.1:8500 —
