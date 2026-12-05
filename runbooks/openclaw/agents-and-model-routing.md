@@ -5,7 +5,7 @@ this will keep changing as model lineups change.
 
 ## Agents and workspace files
 
-Three resident agents on `overmind-01` today:
+Four resident agents on `overmind-01` today:
 
 ### Kerrigan (`main`)
 
@@ -174,6 +174,29 @@ the `macbook-m1` node, and Kerrigan and Soma deny `gimp_gimp_*`. It uses
 [Sandboxing and Trust](sandboxing-and-trust.md#mcp-servers-and-tool-access)
 and the
 [environment report](../../design-notes/agentic-design-studio-environment.md).
+
+### Kerrigan's help desk (`kerrigan-desk`)
+
+Since 2026-12-05. Kerrigan's name and avatar, but a separate agent: it
+answers friends and family in one Discord channel (#overmind-media-server)
+and nothing else. Design:
+[Kerrigan on Discord](../../design-notes/kerrigan-discord-desk.md).
+
+- **Model:** `openai/gpt-6-luna`, pinned with `modelPolicy.allow`, so a
+  typed `/model` can't move it to a pricier model.
+- **Tools:** the `overmind-desk` MCP (`desk__*`, 19 tools: diagnosis, limited
+  fixes, escalation, download proposals) plus `web_search` and `web_fetch`.
+  Every other built-in group is denied by name, and `main`, `soma` and
+  `buckminster` deny `desk__*`. `sandbox.mode: "off"` (sandboxed turns drop
+  MCP tools, and it has no shell or file tools); memory off; skills limited
+  to `overmind-desk-help`.
+- **Routing:** the Discord plugin (pinned `2026.9.6`), account `desk` bound
+  to this agent. One guild, one channel, the "Overmind users" role, a
+  mention required (of the bot, its own role, or "@Kerrigan" text), no DMs,
+  no bot-started turns, no native slash commands.
+- **Files in git:** `agents/kerrigan-desk/` (workspace files, skill, and
+  `install-kerrigan-desk`, which applies all of the above as one validated
+  config patch; Discord IDs come from the environment).
 
 ### Workspace file responsibilities (all agents)
 

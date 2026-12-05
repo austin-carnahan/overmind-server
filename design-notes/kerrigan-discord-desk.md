@@ -397,10 +397,26 @@ tool.
 
 ## Discord and OpenClaw configuration (sketch)
 
-Keys are from the OpenClaw Discord docs (setup, access control, multi-agent).
-Check the exact binding shape against the
-[config reference](https://docs.openclaw.ai/gateway/config-channels#discord)
-before applying. Placeholder IDs; the token is a SecretRef.
+Applied 2026-12-05 by
+[`install-kerrigan-desk`](../agents/kerrigan-desk/install-kerrigan-desk),
+which is the source of truth; this sketch shows the shape. Differences from
+the first draft, all found while wiring it up:
+
+- `sandbox.mode: "off"` for the agent: the default sandboxes non-main
+  sessions, and sandboxed turns drop MCP tools.
+- `commands: { native: false, nativeSkills: false }`: the plugin registers
+  slash commands (`/model` and others) for anyone the channel admits.
+- `modelPolicy.allow: ["openai/gpt-6-luna"]`, so a typed `/model` can't
+  switch models.
+- Mention patterns for the bot's own Discord role and "@Kerrigan" text, and
+  `ignoreOtherMentions: false`. Discord's autocomplete offers that role next
+  to the bot user, and the first live message mentioned the role.
+- `mcp.servers.desk.requestTimeoutMs: 300000`: a restart can take about 4.5
+  minutes.
+- Since the download-proposals change: `web_search` and `web_fetch` allowed,
+  so the deny list names each other group instead of `group:openclaw`.
+
+Placeholder IDs; the token is a SecretRef.
 
 ```json5
 {

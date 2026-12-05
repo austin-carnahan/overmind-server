@@ -156,29 +156,31 @@ Built and installed 2026-12-05 (f76c1e2, 2fb9f02). Live results below.
       further restart was refused as healthy. `journalctl -t overmind-svc`
       shows `restart bazarr: ok`.
 
-### Stage 4 — OpenClaw wiring
+### Stage 4 — OpenClaw wiring (done 2026-12-05)
 
-- [ ] Install the Discord plugin (`openclaw plugins install @openclaw/discord`).
-- [ ] Register `overmind-desk` as an MCP server (`mcp.servers.desk`, loopback).
-- [ ] Add agent `kerrigan-desk`: workspace (`IDENTITY.md` with Kerrigan's
-      name and avatar, `SOUL.md` with the rules from the design note),
-      model `openai/gpt-6-luna`, `tools.profile: "minimal"`, `alsoAllow:
-      ["desk__*"]`, deny exec/fs/web/browser/memory/session tools, memory
-      off.
-- [ ] Troubleshooting procedure as a skill in
-      `agents/kerrigan-desk/skills/`, linked with `install-agent-skills`.
-- [ ] Deny `desk__*` on `main`, `soma` and `buckminster`.
-- [ ] `channels.discord` config (the desk account, allowlisted guild and
-      channel, role, mention required, DMs off, `allowBots: false`) and
-      the binding to `kerrigan-desk`.
-- [ ] `agents.ownership: "explicit"`: check first that it doesn't change
-      how Kerrigan's and Soma's existing UI and Android sessions route.
-- [ ] Gateway restart; `openclaw channels status --probe` and
-      `openclaw agents list --bindings`.
-- [ ] Document the agent in
+- [x] Install the Discord plugin (pinned `@openclaw/discord@2026.9.6`).
+- [x] Register `overmind-desk` as an MCP server (`mcp.servers.desk`, loopback,
+      `requestTimeoutMs: 300000` for restarts).
+- [x] Add agent `kerrigan-desk`: workspace, model `openai/gpt-6-luna` pinned
+      by `modelPolicy`, `tools.profile: "minimal"`, `alsoAllow: ["desk__*",
+      "web_search", "web_fetch"]`, other groups denied, sandbox off (sandboxed
+      turns drop MCP tools), memory off.
+- [x] Troubleshooting procedure as the `overmind-desk-help` skill, linked with
+      `install-agent-skills`.
+- [x] Deny `desk__*` on `main`, `soma` and `buckminster`.
+- [x] `channels.discord` config (desk account, allowlisted guild and channel,
+      role, mention required, DMs off, `allowBots: false`, native commands
+      off) and the binding to `kerrigan-desk`; all in
+      `agents/kerrigan-desk/install-kerrigan-desk`.
+- [x] `agents.ownership: "explicit"`: already set.
+- [x] Gateway restart; Kerrigan answered in the channel.
+- [x] Document the agent in
       [agents and model routing](runbooks/openclaw/agents-and-model-routing.md)
       and the tool scoping in
       [sandboxing and trust](runbooks/openclaw/sandboxing-and-trust.md).
+- [x] Added after: `promote_early_release`, download proposals (web search,
+      operator approval with `overmind-desk approve`), Kerrigan's section of
+      the pinned post.
 
 ### Stage 5 — Test, then soft launch
 
@@ -192,6 +194,9 @@ Built and installed 2026-12-05 (f76c1e2, 2fb9f02). Live results below.
       refused; cancel while downloading refused and escalated;
       `sudo -u overmind-desk sudo overmind-svc restart gluetun` denied.
 - [ ] Walk through the common cases from the design note with real titles.
+- [ ] A download proposal end to end: a web copy (e.g. a public-domain film
+      on archive.org), `approve`, and, if the Arr turns the push down,
+      `approve --force` and check the import.
 - [ ] Invite one family member **[you]**; read a week of escalations.
 
 ### Stage 6 — Launch

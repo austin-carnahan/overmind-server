@@ -172,6 +172,19 @@ denied it. Kerrigan has an explicit `tools.deny: ["garmin__*"]` for
 hygiene; this is independent of the sandbox/runtime work above and kept as
 agent-hygiene, not revisited in the iteration-3 simplification.
 
+**Kerrigan's help desk (`kerrigan-desk`, since 2026-12-05)** is the one agent
+where the tool list *is* the boundary. It has no shell, files or sessions:
+`tools.profile: "minimal"` plus `desk__*`, `web_search` and `web_fetch`, with
+every other built-in group denied by name. (Denying `group:openclaw` would
+also deny the web tools, because denies win.) Its MCP server
+([overmind-desk](../../services/overmind-desk/README.md)) runs as its own
+user, holds the API keys, rate-limits, and redacts results; restarts go
+through a sudoers line for six named containers. `web_fetch` blocks private
+and internal addresses by default; keep `tools.web.fetch.ssrfPolicy`
+unset. Members of the Discord channel can talk to it, so text from them and
+from web pages is untrusted input, and nothing it can call deletes files or
+downloads anything without the operator's approval on the server.
+
 **Node-hosted MCP (paired worker machines), since 2026-10-23:**
 
 - A paired node can run MCP servers locally and publish their tools to the
