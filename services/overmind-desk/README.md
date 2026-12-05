@@ -1,8 +1,10 @@
 # overmind-desk
 
-**Status:** PROPOSED — see [status legend](../../design-notes/README.md#status-legend);
-Stage 2 (read-only tools and escalation) written and tested against fakes,
-not yet installed. Design: [Kerrigan on Discord — the help desk](../../design-notes/kerrigan-discord-desk.md).
+**Status:** PARTIAL — see [status legend](../../design-notes/README.md#status-legend);
+Stage 2 (read-only tools and escalation) installed on overmind-01 on
+2026-12-05: healthy, all nine tools answered over HTTP with no keys,
+addresses or paths in their results, and sudoers refuses anything but
+status. Not yet connected to an agent. Design: [Kerrigan on Discord — the help desk](../../design-notes/kerrigan-discord-desk.md).
 
 The MCP server behind `kerrigan-desk`, the Discord help-desk agent. Its tools
 are the agent's only tools, so this server is the boundary: it holds the API

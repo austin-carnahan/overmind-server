@@ -93,7 +93,7 @@ do; everything else is repo or host work. Stages 1 and 2 can run in parallel.
 - [x] Put the bot token in the OpenClaw SecretRef store
       (`DISCORD_DESK_BOT_TOKEN`), never in git.
 
-### Stage 2 — `overmind-desk`, read-only
+### Stage 2 — `overmind-desk`, read-only (done 2026-12-05)
 
 - [x] Check that each service's API has the read calls we need (done
       2026-12-05; all present, Cleanuparr included. See the design note's
@@ -122,10 +122,10 @@ do; everything else is repo or host work. Stages 1 and 2 can run in parallel.
 - [x] `desk__escalate`, the escalation log, and `overmind-desk escalations`
       to read it.
 - [x] Tests against fake services (16, `python -m unittest discover -s tests`).
-- [ ] Live smoke test: every read tool against the real services, checking
-      for leaks in the results.
-- [ ] Deploy on overmind-01; check the health endpoint and
-      `journalctl -t overmind-desk`.
+- [x] Live smoke test: every read tool against the real services, checking
+      for leaks in the results (2026-12-05, none).
+- [x] Deploy on overmind-01; check the health endpoint and
+      `journalctl -t overmind-desk` (installed 2026-12-05, healthy).
 
 ### Stage 3 — `overmind-desk`, fixes
 
