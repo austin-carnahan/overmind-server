@@ -147,9 +147,9 @@ Common cases she should handle well:
 | Fix | Rules |
 | --- | --- |
 | Library refresh | Ask Jellyfin to scan the library. At most once per 15 minutes |
-| Re-search | Start an Arr search for a monitored movie or episode that's missing. Once per title per 30 minutes |
-| Subtitle search | Start a Bazarr search for one movie or episode. Once per title per 30 minutes |
-| Refresh one item's metadata | Refresh metadata and images for one Jellyfin item. Rematching it to a different title is escalated |
+| Re-search | Start an Arr search for a monitored movie, season or show that's missing. Once per title per 30 minutes |
+| Subtitle search | Start a Bazarr search for a movie or a show's episodes, only if Bazarr lists subtitles as missing. Once per title per 30 minutes |
+| Refresh one item's metadata | Refresh metadata and images for one Jellyfin item, at most once per item per 15 minutes. Rematching it to a different title is escalated |
 | Retry a failed request | Re-send a Seerr request that failed to reach Sonarr/Radarr. Once per request per hour |
 | Cancel a request | Only when nothing from it is downloading or downloaded ([details](#cancelling-a-request)) |
 | Restart a service | Jellyfin, Seerr, Bazarr, Sonarr, Radarr or Prowlarr, under the [restart rules](#restarts) |
@@ -259,7 +259,9 @@ lower quality makes the Pi transcode, so it's a stopgap, not a fix.
 - She says in the channel first that it will interrupt anyone watching, then
   checks health afterwards and reports the result.
 - If the same service is broken again the same day, she escalates it and
-  doesn't retry. A restart can hide a real fault (a full disk, a bad update), and a
+  doesn't retry. The restart history is kept in
+  `/var/lib/overmind/desk/restarts.jsonl`, so restarting the desk doesn't
+  reset these limits. A restart can hide a real fault (a full disk, a bad update), and a
   restart loop is expensive on the Pi.
 
 ## What she can't do
@@ -295,12 +297,12 @@ published port. Keys were read from each service's config in memory only.
 
 | Service (version) | Auth | Calls confirmed | Notes |
 | --- | --- | --- | --- |
-| Jellyfin 12.4.0 | API key | `/health`, `/System/Info/Public` | Needs a dedicated key, created in Dashboard › API Keys |
-| Sonarr 4.0.20 | `X-Api-Key` | `/ping`, `system/status`, `health`, `queue`, `qualityprofile`, `command` | Profile 6 "Default" |
-| Radarr 7.0.3 | `X-Api-Key` | the same as Sonarr | Profiles 6 "Default", 8 "Early Release - Temporary" |
+| Jellyfin 12.4.0 | API key | `/health`, `/System/Info/Public`, `Items`; `POST Library/Refresh`, `POST Items/{id}/Refresh` (used live) | Needs a dedicated key, created in Dashboard › API Keys |
+| Sonarr 4.0.20 | `X-Api-Key` | `/ping`, `system/status`, `health`, `queue`, `qualityprofile`, `release`; `POST command` (`SeriesSearch`, `SeasonSearch`), `command/{id}`, `PUT series/editor` | Profile 6 "Default" |
+| Radarr 7.0.3 | `X-Api-Key` | the same as Sonarr, with `MoviesSearch`, `movie/{id}` and `PUT movie/editor` (search and editor used live) | Profiles 6 "Default", 8 "Early Release - Temporary" |
 | Prowlarr 3.1.0 | `X-Api-Key` | `/ping`, `system/status`, `health`, `indexer`, `indexerstatus` | 2 indexers |
-| Seerr 3.5.2 | `X-Api-Key` | `status`, `search`, `request`, `request/count`; spec has `POST request/{id}/retry`, `DELETE request/{id}` | Spec also has `DELETE media/{id}/file`, which deletes files: never called |
-| Bazarr 1.6.2 | `X-API-KEY` | `system/status`, `badges`, `system/health`; spec has `PATCH episodes/subtitles`, `PATCH movies/subtitles` (search) | |
+| Seerr 3.5.2 | `X-Api-Key` | `status`, `search`, `movie/{id}`, `tv/{id}`, `request`, `request/count`, `DELETE request/{id}` (used live; the media goes back to unrequested); spec has `POST request/{id}/retry` | Spec also has `DELETE media/{id}/file`, which deletes files: never called |
+| Bazarr 1.6.2 | `X-API-KEY` | `system/status`, `badges`, `system/health`, `GET movies?radarrid[]=` and `episodes?seriesid[]=` (`missing_subtitles`), `PATCH movies?radarrid=&action=search-missing` and `PATCH series?seriesid=&action=search-missing` | The search runs before Bazarr answers |
 | Transmission | Basic auth + session ID | RPC `session-get`, `session-stats` through gluetun's port 9091 | Credentials from `services/transmission/.env` |
 | Cleanuparr 2.11.3 | `X-Api-Key` (Account Settings) | `/health`, `/api/events`, `/api/strikes` (paged) | `/api/stats` from its docs returns 404 on this version. Both lists were empty on the dry run so far, so field mapping waits for real events |
 

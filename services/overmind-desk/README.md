@@ -1,10 +1,12 @@
 # overmind-desk
 
 **Status:** PARTIAL — see [status legend](../../design-notes/README.md#status-legend);
-Stage 2 (read-only tools and escalation) installed on overmind-01 on
-2026-12-05: healthy, all nine tools answered over HTTP with no keys,
-addresses or paths in their results, and sudoers refuses anything but
-status. Not yet connected to an agent. Design: [Kerrigan on Discord — the help desk](../../design-notes/kerrigan-discord-desk.md).
+Stages 2 and 3 (diagnosis, fixes, escalation) installed on overmind-01 on
+2026-12-05: healthy, every tool answered over HTTP with no keys, addresses
+or paths in its results, each fix was tried live on a harmless target (a
+real restart wasn't; see [TODO](../../TODO.md)), and sudoers allows only
+status for eight containers and restart for six. Not yet connected to an
+agent. Design: [Kerrigan on Discord — the help desk](../../design-notes/kerrigan-discord-desk.md).
 
 The MCP server behind `kerrigan-desk`, the Discord help-desk agent. Its tools
 are the agent's only tools, so this server is the boundary: it holds the API
@@ -18,7 +20,9 @@ before the agent sees it.
 - FastMCP 4.1.0, the same pins as [cerebrate-mcp](../cerebrate-mcp/README.md);
   otherwise the standard library.
 
-## Tools (Stage 2)
+## Tools
+
+Diagnosis (`tools.py`):
 
 | Tool | What it does |
 | --- | --- |
@@ -32,13 +36,27 @@ before the agent sees it.
 | `cleanuparr_recent` | Cleanuparr's recent events and the number of active strikes |
 | `escalate` | Appends to `/var/lib/overmind/desk/escalations.jsonl` |
 
-Limits: 200 tool calls an hour in total (`OVERMIND_DESK_CALLS_PER_HOUR`). MCP
-calls don't say which Discord member asked, so there's no per-member limit.
-Fixes (refresh, re-search, retry, cancel, restart) arrive in Stage 3.
+Fixes (`fixes.py`). Each checks its guard, makes one change, then checks the
+result and reports it. A refusal is an ordinary result (`"done": false` and
+a reason); `"escalate": true` means the design says to pass it on.
 
-Container state comes from `sudo overmind-svc status <name>`. The sudoers
-file allows status for exactly eight containers (`svc.py` must list the
-same eight). Sonarr, Radarr, Prowlarr and Bazarr have no Docker health
+| Tool | What it does | Limit |
+| --- | --- | --- |
+| `refresh_library` | Jellyfin library scan | Once per 15 min |
+| `refresh_metadata` | Re-fetch one Jellyfin item's details and images (never a rematch) | Once per item per 15 min |
+| `research` | Arr search for a monitored, missing movie, season or show; reports the search result and any download it started | Once per title per 30 min |
+| `subtitle_search` | Bazarr search-missing for a movie or a whole show; skipped if nothing is missing; reports what's still missing | Once per title per 30 min |
+| `retry_request` | Seerr retry of a *failed* request; reports its new state | Once per request per hour |
+| `cancel_request` | Two-step (preview, then `confirm=true`). Refused while downloading or with any file on the server. Unmonitors in the Arr, then deletes the Seerr request(s); never touches files | — |
+| `restart_service` | Two-step. Jellyfin, Seerr, Sonarr, Radarr, Prowlarr or Bazarr, only when broken (container not running/unhealthy, or its functional check fails); waits for it to work again | 1/service/hour, 2/day, a second failure the same day is escalated; history in `restarts.jsonl` survives restarts of the desk |
+
+Other limits are in memory (a desk restart clears them). 200 tool calls an
+hour in total (`OVERMIND_DESK_CALLS_PER_HOUR`). MCP calls don't say which
+Discord member asked, so there's no per-member limit.
+
+Container state and restarts go through `sudo overmind-svc status|restart
+<name>`. The sudoers file allows status for exactly eight containers and
+restart for six (`svc.py` must list the same). Sonarr, Radarr, Prowlarr and Bazarr have no Docker health
 check, so for those "working" comes from `/ping` and their health API.
 
 ## Install / update
@@ -79,10 +97,13 @@ journalctl -t overmind-desk            # every tool call: name, arguments, outco
 ## Verify
 
 - `curl -s http://127.0.0.1:8003/healthz` → `{"ok": true}`.
-- `sudo -u overmind-desk sudo -n /usr/local/sbin/overmind-svc status jellyfin` works;
-  `... restart jellyfin` and `... status caddy` are refused.
+- `sudo -l -U overmind-desk` lists eight `status` and six `restart` commands;
+  `sudo -n -l -U overmind-desk /usr/local/sbin/overmind-svc restart gluetun`
+  exits non-zero (refused), as do `stop` and any other name.
 - A live smoke test: call each read tool with an MCP client (for example
   FastMCP's) and check no result contains a key, an address or a path.
+  Fixes: `restart_service jellyfin` (no confirm) must say it's working and
+  refuse; `refresh_library` twice must be limited the second time.
 
 Tests (fake services, no network):
 
@@ -98,6 +119,6 @@ sudo rm -f /etc/systemd/system/overmind-desk.service /etc/sudoers.d/overmind-des
 sudo rm -rf /opt/overmind-desk
 ```
 
-Keep `/etc/overmind-desk` (keys) and `/var/lib/overmind/desk` (escalations)
+Keep `/etc/overmind-desk` (keys) and `/var/lib/overmind/desk` (escalations, restart history)
 unless starting over. Nothing else depends on this service. If the agent is
 wired up, remove `mcp.servers.desk` from OpenClaw too.

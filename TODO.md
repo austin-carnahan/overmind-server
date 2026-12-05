@@ -129,18 +129,30 @@ do; everything else is repo or host work. Stages 1 and 2 can run in parallel.
 
 ### Stage 3 — `overmind-desk`, fixes
 
-- [ ] Library refresh (once per 15 min), Arr re-search and Bazarr subtitle
-      search (once per title per 30 min).
-- [ ] Refresh one Jellyfin item's metadata.
-- [ ] Retry a failed Seerr request (once per request per hour).
-- [ ] Cancel a request: refuse if anything is downloading or downloaded;
-      otherwise delete the Seerr request and unmonitor it in the Arr. Test
-      a cancel, then a re-request in Seerr, on a throwaway title.
-- [ ] Restarts: a sudoers line for `overmind-svc status|restart` on the six
-      services, with its installer; the MCP's health-failing precondition,
-      1/hour per service and 2/day caps; health re-check afterwards.
-- [ ] Test each fix live on a harmless target. Restart Jellyfin once at a
-      quiet time.
+Built and installed 2026-12-05 (f76c1e2, 2fb9f02). Live results below.
+
+- [x] Library refresh (once per 15 min), Arr re-search and Bazarr subtitle
+      search (once per title per 30 min). Live: library scan started, then
+      limited; Pagliacci re-searched (nothing acceptable, said so), then
+      limited; subtitle search on The Matrix reported nothing missing.
+- [x] Refresh one Jellyfin item's metadata (once per item per 15 min).
+      Live on The Matrix (1999).
+- [x] Retry a failed Seerr request (once per request per hour). Live: only
+      the refusal (no failed requests exist); the retry itself is unit-tested.
+- [x] Cancel a request: refuse if anything is downloading or downloaded;
+      otherwise unmonitor it in the Arr and delete the Seerr request. Live
+      on Avatar 5 (2031): request → cancel (Radarr unmonitored, Seerr back
+      to unrequested) → re-request went through → cancelled and the Radarr
+      entry removed. Refused live for Wild Mountain Thyme (downloading).
+- [x] Restarts: sudoers allows `overmind-svc restart` for exactly the six
+      (`sudo -l` checked; gluetun, Transmission and `stop` refused); the
+      broken-only precondition, 1/hour per service, 2/day, a second failure
+      the same day escalated; history in `restarts.jsonl` in the state dir;
+      health re-check afterwards. Live: refused for healthy Jellyfin and for
+      gluetun.
+- [ ] A real restart through the desk: stop Bazarr (nobody watching notices)
+      with `overmind-svc stop bazarr`, then `restart_service bazarr` preview
+      and confirm. Needs the operator's OK; the logic is unit-tested.
 
 ### Stage 4 — OpenClaw wiring
 
