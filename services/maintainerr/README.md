@@ -49,28 +49,56 @@ sufficient — don't add one preemptively.
   ```
 
   The first command resolves the policy without changing the service. The
-  second upserts its two rule groups. It talks only to Maintainerr's loopback
+  second upserts its three rule groups. It talks only to Maintainerr's loopback
   API by default and does not print service credentials.
 
-### Retention policy v1
+### Retention policy (v1 file, revised 2026-12-05)
 
 ```text
 Movie: watched at least once + inactive for 30 days + no Jellyfin favorites
   → Leaving Soon — Movies for 14 days → whole-movie delete through Radarr
 
-Show: ended + unmonitored + fully watched by at least one Jellyfin user
+Show: ended + fully watched by at least one Jellyfin user
       + inactive for 30 days + no Jellyfin favorites
   → Leaving Soon — TV for 14 days → whole-show delete through Sonarr
+
+Episode (any show): watched + last viewed more than 30 days ago
+      + no favorite on the episode, its season or its show
+  → Leaving Soon — Episodes for 14 days → Sonarr deletes the episode file
+    and unmonitors the episode
 ```
 
+**2026-12-05 changes.** The show rule used to require the show to be
+*unmonitored* as well. Sonarr never unmonitors a show by itself, so in practice
+no show ever qualified, and ongoing shows (SNL, Last Week Tonight) grew
+forever. That condition is gone, and the new episode rule clears watched
+episodes of every show, ended or not. Maintainerr's episode `Delete` also
+unmonitors the episode in Sonarr (checked in the v3.33.0 source), so Sonarr
+doesn't download it again, and it removes a torrent only if that torrent
+covers nothing but deleted episodes.
+
+The trade-off: "watched" means watched by anyone. On a shared server an
+episode one person finished 30 days ago leaves even if someone else hasn't
+reached it yet. The 14-day Leaving Soon row and the heart are the answer: a
+heart on the show keeps every episode.
+
+Each group names its Jellyfin library by title (`library_title`), because
+**Shows** and the hand-curated **Shorts** are both show libraries; Shorts is
+never targeted.
+
 The Jellyfin heart is the normal keep-forever control: a favorite from any
-Jellyfin profile prevents the title from entering either collection or being
+Jellyfin profile prevents the title from entering any collection or being
 deleted. Removing the favorite makes it eligible again only when every other
 condition also matches. Manual Maintainerr exclusions remain available for
 exceptions.
 
-Both actions use Maintainerr's whole-title `Delete` action, so Radarr/Sonarr
-remove the media, their record, and the title directory. A direct library mount
-(commented out in [compose.yaml](compose.yaml)) is not required and must not be
-added for this policy. Manually imported media is outside the policy because it
-is not Arr-managed.
+The movie and show groups use Maintainerr's whole-title `Delete` action, so
+Radarr/Sonarr remove the media, their record, and the title directory. A
+direct library mount (commented out in [compose.yaml](compose.yaml)) is not
+required and must not be added for this policy. Manually imported media is
+outside the policy because it is not Arr-managed.
+
+Rollback: revert the policy file and re-apply, then delete the "Leaving Soon —
+Episodes" rule group in Maintainerr's UI (the apply script only adds and
+updates groups). A copy of Maintainerr's database from before the change is in
+`~/maintainerr-backup-20261205/` on overmind-01.

@@ -126,11 +126,17 @@ def property_tuple(application, name, human_name=None):
         )
     return [app['id'], matches[0]['id']]
 
-def library_id(media_type):
-    matches = [library for library in libraries if library.get('type') == media_type]
+def library_id(media_type, title):
+    # Match type and title: Jellyfin can have several libraries of one type
+    # (Shows and the hand-curated Shorts are both "show"), and a rule group
+    # must never target one it wasn't written for.
+    matches = [
+        library for library in libraries
+        if library.get('type') == media_type and library.get('title') == title
+    ]
     if len(matches) != 1:
         raise SystemExit(
-            f'Expected exactly one {media_type} library, found {len(matches)}.'
+            f'Expected exactly one {media_type} library titled {title!r}, found {len(matches)}.'
         )
     return matches[0]['id']
 
@@ -183,7 +189,7 @@ for group in policy['groups']:
     payload = {
         'name': group['name'],
         'description': group['description'],
-        'libraryId': library_id(group['library_type']),
+        'libraryId': library_id(group['library_type'], group['library_title']),
         'arrAction': 0,
         'dataType': group['data_type'],
         'isActive': True,
@@ -194,7 +200,7 @@ for group in policy['groups']:
         'notifications': [],
         'ruleHandlerCronSchedule': None,
         'collection': {
-            'libraryId': library_id(group['library_type']),
+            'libraryId': library_id(group['library_type'], group['library_title']),
             'title': group['collection_title'],
             'description': group['description'],
             'type': group['data_type'],
@@ -225,7 +231,8 @@ for group in policy['groups']:
     summary = (
         f"{verb} {group['name']}: {group['library_type']} library, "
         f"{len(rules)} conditions, {policy['grace_period_days']}-day Leaving Soon grace, "
-        f"whole-title delete through {group['servarr'].title()}."
+        f"{'episode delete + unmonitor' if group['data_type'] == 'episode' else 'whole-title delete'} "
+        f"through {group['servarr'].title()}."
     )
     if mode == 'apply':
         request(path, verb, payload)

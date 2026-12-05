@@ -10,6 +10,7 @@
       ],
       "description": "Watched movies inactive for 30 days, unless any Jellyfin user favorited them. Kept in Leaving Soon for 14 days before Radarr deletes the whole movie.",
       "library_type": "movie",
+      "library_title": "Movies",
       "data_type": "movie",
       "servarr": "radarr",
       "collection_title": "Leaving Soon — Movies",
@@ -39,8 +40,9 @@
       "legacy_names": [
         "Overmind retention — shows"
       ],
-      "description": "Ended, unmonitored shows fully watched by at least one user and inactive for 30 days, unless any Jellyfin user favorited them. Kept in Leaving Soon for 14 days before Sonarr deletes the whole show.",
+      "description": "Ended shows fully watched by at least one user and inactive for 30 days, unless any Jellyfin user favorited them. Kept in Leaving Soon for 14 days before Sonarr deletes the whole show.",
       "library_type": "show",
+      "library_title": "Shows",
       "data_type": "show",
       "servarr": "sonarr",
       "collection_title": "Leaving Soon — TV",
@@ -67,13 +69,35 @@
           "property": "ended",
           "action": "equals",
           "value": true
+        }
+      ]
+    },
+    {
+      "name": "Leaving Soon — Episodes",
+      "description": "Watched episodes of any show, last viewed more than 30 days ago, unless any Jellyfin user favorited the episode, its season or its show. Kept in Leaving Soon for 14 days before Sonarr deletes the episode file and unmonitors the episode.",
+      "library_type": "show",
+      "library_title": "Shows",
+      "data_type": "episode",
+      "servarr": "sonarr",
+      "collection_title": "Leaving Soon — Episodes",
+      "conditions": [
+        {
+          "application": "Jellyfin",
+          "property": "isWatched",
+          "action": "equals",
+          "value": true
         },
         {
-          "application": "Sonarr",
-          "property": "monitored",
-          "human_name": "Is monitored",
-          "action": "equals",
-          "value": false
+          "application": "Jellyfin",
+          "property": "lastViewedAt",
+          "action": "before_days",
+          "value": 30
+        },
+        {
+          "application": "Jellyfin",
+          "property": "sw_favoritedBy_including_parent",
+          "action": "count_equals",
+          "value": 0
         }
       ]
     }
