@@ -71,6 +71,13 @@ not restate what the label already means.
   grace period — see
   [services/seerr](../services/seerr/README.md) and
   [services/maintainerr](../services/maintainerr/README.md).
+- [Kerrigan on Discord — the help desk](kerrigan-discord-desk.md) — a
+  separate, shell-less `kerrigan-desk` agent in one role-gated Discord
+  channel. It helps friends and family troubleshoot Jellyfin, Seerr and
+  downloads: diagnosis, refreshes, re-searches, request retries and cancels,
+  remote-access checks and limited restarts, through a loopback MCP server
+  that holds the keys.
+  Cleanuparr posts in the same channel. PROPOSED.
 
 The [host inventory](../hosts/overmind-01/README.md)
 (also: [cerebrate-pi0](../hosts/cerebrate-pi0/README.md),

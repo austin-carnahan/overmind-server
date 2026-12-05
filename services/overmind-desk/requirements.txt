@@ -1,0 +1,4 @@
+# Same pins as services/cerebrate-mcp (2026-10-26, each release at least two
+# weeks old). Everything else is the standard library.
+fastmcp==4.1.0
+mcp==2.3.0

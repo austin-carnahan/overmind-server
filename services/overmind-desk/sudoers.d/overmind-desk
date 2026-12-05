@@ -1,0 +1,14 @@
+# overmind-desk may read the state of exactly these containers through the
+# root-owned overmind-svc. Status only: restarts arrive in Stage 3, for six of
+# them. Must match STATUS_NAMES in overmind_desk/svc.py. Installed by
+# install-overmind-desk.
+Cmnd_Alias OVERMIND_DESK_STATUS = \
+    /usr/local/sbin/overmind-svc status jellyfin, \
+    /usr/local/sbin/overmind-svc status seerr, \
+    /usr/local/sbin/overmind-svc status sonarr, \
+    /usr/local/sbin/overmind-svc status radarr, \
+    /usr/local/sbin/overmind-svc status prowlarr, \
+    /usr/local/sbin/overmind-svc status bazarr, \
+    /usr/local/sbin/overmind-svc status gluetun, \
+    /usr/local/sbin/overmind-svc status transmission
+overmind-desk ALL=(root) NOPASSWD: OVERMIND_DESK_STATUS

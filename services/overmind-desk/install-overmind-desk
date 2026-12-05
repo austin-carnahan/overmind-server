@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Install or update overmind-desk on overmind-01. Idempotent; re-run after
+# changing requirements.txt, the unit, the sudoers file or the CLI. Code-only
+# changes need just `git pull` and `sudo systemctl restart overmind-desk`.
+#
+#   sudo bash /opt/overmind/services/overmind-desk/install-overmind-desk
+#
+# What it does:
+#   - system user overmind-desk; state in /var/lib/overmind/desk, readable by
+#     the operator's group (for `overmind-desk escalations`)
+#   - Python 3.12 venv in /opt/overmind-desk (uv-managed, root-owned)
+#   - /etc/overmind-desk/env from env.example if absent, then fills empty
+#     values from the host (never overwrites); a Jellyfin key left in
+#     ~/.config/overmind-desk/jellyfin-api-key is used and then deleted
+#   - sudoers.d/overmind-desk (validated with visudo before it goes live)
+#   - /usr/local/bin/overmind-desk, the systemd unit, then starts it and
+#     waits for /healthz
+#
+# Revert: sudo systemctl disable --now overmind-desk; sudo rm -f
+#   /etc/systemd/system/overmind-desk.service /etc/sudoers.d/overmind-desk
+#   /usr/local/bin/overmind-desk; sudo rm -rf /opt/overmind-desk
+#   (keep /etc/overmind-desk and /var/lib/overmind/desk unless starting over)
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+[ "$(id -u)" = 0 ] || { echo "run with sudo" >&2; exit 1; }
+operator=${SUDO_USER:?run with sudo from the operator account, not as root directly}
+opgroup=$(id -gn "$operator")
+ophome=$(getent passwd "$operator" | cut -d: -f6)
+uv=${UV:-$(command -v uv || echo "$ophome/.local/bin/uv")}
+[ -x "$uv" ] || { echo "uv not found (set UV=/path/to/uv)" >&2; exit 1; }
+[ -x /usr/local/sbin/overmind-svc ] || { echo "overmind-svc isn't installed (hosts/overmind-01/install-overmind-svc)" >&2; exit 1; }
+
+# User and state
+if ! id overmind-desk >/dev/null 2>&1; then
+    useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin overmind-desk
+    echo "created user overmind-desk"
+fi
+install -d -m 2750 -o overmind-desk -g "$opgroup" /var/lib/overmind/desk
+
+# Python
+export UV_PYTHON_INSTALL_DIR=/opt/overmind-desk/python UV_CACHE_DIR=/opt/overmind-desk/.uv-cache
+"$uv" venv --quiet --python 3.12 --allow-existing /opt/overmind-desk/venv
+"$uv" pip install --quiet --python /opt/overmind-desk/venv/bin/python -r "$here/requirements.txt"
+chmod -R a+rX /opt/overmind-desk
+echo "venv ready: $(/opt/overmind-desk/venv/bin/python --version)"
+
+# Settings
+install -d -m 0750 -o root -g overmind-desk /etc/overmind-desk
+if [ ! -e /etc/overmind-desk/env ]; then
+    install -m 0640 -o root -g overmind-desk "$here/env.example" /etc/overmind-desk/env
+    echo "created /etc/overmind-desk/env from env.example"
+fi
+jfkey="$ophome/.config/overmind-desk/jellyfin-api-key"
+(cd "$here" && /opt/overmind-desk/venv/bin/python -m overmind_desk.fill_env /etc/overmind-desk/env \
+    --jellyfin-key-file "$jfkey")
+if [ -e "$jfkey" ] && grep -q '^OVERMIND_DESK_JELLYFIN_KEY=.' /etc/overmind-desk/env; then
+    rm -f "$jfkey"
+    echo "removed $jfkey (now in /etc/overmind-desk/env)"
+fi
+
+# sudoers (sudo ignores names with a dot: never live half-written)
+tmp=/etc/sudoers.d/.overmind-desk.tmp
+install -m 0440 -o root -g root "$here/sudoers.d/overmind-desk" "$tmp"
+visudo -c -f "$tmp" >/dev/null || { rm -f "$tmp"; echo "sudoers file didn't validate; nothing changed" >&2; exit 1; }
+mv -f "$tmp" /etc/sudoers.d/overmind-desk
+visudo -c >/dev/null || { rm -f /etc/sudoers.d/overmind-desk; echo "sudoers didn't validate with it; removed" >&2; exit 1; }
+echo "installed /etc/sudoers.d/overmind-desk"
+
+# CLI and service
+install -m 0755 -o root -g root "$here/overmind-desk" /usr/local/bin/overmind-desk
+install -m 0644 -o root -g root "$here/overmind-desk.service" /etc/systemd/system/overmind-desk.service
+systemctl daemon-reload
+systemctl enable --quiet overmind-desk
+systemctl restart overmind-desk
+
+for _ in $(seq 1 30); do
+    if body=$(curl -fsS -m 3 http://127.0.0.1:8003/healthz 2>/dev/null); then
+        echo "overmind-desk healthy: $body"
+        sudo -u overmind-desk sudo -n /usr/local/sbin/overmind-svc status jellyfin
+        exit 0
+    fi
+    sleep 1
+done
+echo "overmind-desk didn't report healthy in 30 s:" >&2
+curl -sS -m 3 http://127.0.0.1:8003/healthz >&2 || true
+journalctl -u overmind-desk -n 20 --no-pager >&2
+exit 1

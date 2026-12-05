@@ -20,6 +20,7 @@ a time. Existing helper scripts are manual components, not an ingestion daemon.
 | [Seerr](seerr/README.md) | Human-facing discovery/request UI, requests to Radarr/Sonarr |
 | [Maintainerr](maintainerr/README.md) | Automated retention/cleanup via Radarr/Sonarr |
 | [Cleanuparr](cleanuparr/README.md) | Download-queue cleanup: blocks fake/malware releases, clears stuck imports and orphaned files |
+| [overmind-desk](overmind-desk/README.md) | The MCP tools behind Kerrigan's Discord help desk: read-only diagnosis and escalation (fixes in Stage 3) |
 | Caddy | Host-local reverse proxy for readable `home.arpa` names; see [home DNS + reverse-proxy plan](../design-notes/2026-09-15-home-dns-reverse-proxy-plan.md) |
 | [Paperclip](paperclip/README.md) | Bounded agent coordination |
 | [Research](research/README.md) | Capture, notes, papers, and future search |

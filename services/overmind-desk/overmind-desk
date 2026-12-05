@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Operator commands for the help desk. Installed to /usr/local/bin/overmind-desk.
+#
+#   overmind-desk escalations [--days N]   what Kerrigan passed on (default: last 7 days)
+#   overmind-desk status                   service state and the desk's own health
+set -euo pipefail
+
+cd /opt/overmind/services/overmind-desk
+case ${1:-} in
+    escalations) shift; exec /opt/overmind-desk/venv/bin/python -m overmind_desk.escalations "$@" ;;
+    status)
+        systemctl --no-pager --lines=0 status overmind-desk || true
+        curl -fsS -m 5 http://127.0.0.1:8003/healthz && echo ;;
+    *) sed -n '4,5p' "$0"; exit 2 ;;
+esac

@@ -1,0 +1,36 @@
+# overmind-desk: the MCP tools Kerrigan's Discord help desk uses, on loopback.
+# Installed to /etc/systemd/system by install-overmind-desk. Runs the code
+# straight from the checkout; a `git pull` plus `systemctl restart
+# overmind-desk` updates it.
+[Unit]
+Description=overmind-desk (Kerrigan's Discord help-desk tools, MCP on 127.0.0.1:8003)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=overmind-desk
+Group=overmind-desk
+EnvironmentFile=/etc/overmind-desk/env
+WorkingDirectory=/opt/overmind/services/overmind-desk
+ExecStart=/opt/overmind-desk/venv/bin/python -m overmind_desk.server
+Restart=on-failure
+RestartSec=10
+SyslogIdentifier=overmind-desk
+UMask=0027
+
+# Hardening as far as sudo allows (container status goes through
+# `sudo overmind-svc`, so NoNewPrivileges and SUID restrictions stay off).
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ReadWritePaths=/var/lib/overmind/desk
+
+MemoryMax=256M
+CPUQuota=50%
+
+[Install]
+WantedBy=multi-user.target

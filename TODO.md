@@ -40,6 +40,13 @@
       running. See [services/README.md](services/README.md) for the full list.
 - [ ] Verify Transmission's private egress and failure behavior before unattended use.
       Deployed; kill-switch/failure test still pending.
+- [ ] Jellyfin (port 8443) and Seerr (port 10000) are public through Tailscale
+      Funnel (checked 2026-12-05), so Jellyfin's admin login is reachable
+      from the Internet, against AGENTS.md rule 1. Deferred: decide whether
+      to block remote logins for the admin account, which first needs
+      Jellyfin to see real client addresses behind Funnel. Funnel bandwidth
+      is capped at an unpublished rate; measure it if remote buffering is
+      reported.
 - [ ] Establish manual media/ROM checks and imports, then resolve automation gating.
       Movie pipeline validated end to end (see above), still fully manual —
       no decision made yet on what (if anything) becomes automatic. ROM/romset
@@ -65,6 +72,126 @@
 - [ ] Add search/vector services with private state and rebuildable-index policies.
 - [ ] Add local inference, higher-end emulation, transcoding, or game streaming.
 - [ ] Assign additional Overmind hosts without changing content ownership contracts.
+
+## Kerrigan help desk on Discord — designed, nothing built yet
+
+Design: [kerrigan-discord-desk.md](design-notes/kerrigan-discord-desk.md).
+**[you]** marks steps in Discord, Seerr or a WebUI that only the operator can
+do; everything else is repo or host work. Stages 1 and 2 can run in parallel.
+
+### Stage 1 — Discord groundwork [you] (done 2026-12-05)
+
+- [x] Developer Portal: create the "Kerrigan" application and bot, using
+      Kerrigan's avatar. Turn on the Message Content and Server Members
+      intents. Generate the token.
+- [x] Invite the bot with scopes `bot` and `applications.commands`, and
+      permissions View Channels, Send Messages, Send Messages in Threads,
+      Read Message History, Embed Links.
+- [x] Create the "Overmind users" role and give it to family members.
+- [x] Create `#overmind`, readable only by that role and the bot.
+- [x] Note the IDs: server, channel, role, and your own user ID.
+- [x] Put the bot token in the OpenClaw SecretRef store
+      (`DISCORD_DESK_BOT_TOKEN`), never in git.
+
+### Stage 2 — `overmind-desk`, read-only
+
+- [x] Check that each service's API has the read calls we need (done
+      2026-12-05; all present, Cleanuparr included. See the design note's
+      "Service APIs" table).
+- [x] Scaffold `services/overmind-desk/`: README (status, tools, limits,
+      verify, rollback); the Python FastMCP server, the same stack as
+      `cerebrate-mcp`; a systemd unit with its own user, hardening,
+      `MemoryMax=256M` and `CPUQuota=50%`; an env example with no secrets;
+      and an installer. Add it to `services/README.md`.
+- [x] Get a dedicated Jellyfin API key **[you]**: Dashboard › API Keys › +,
+      app name `overmind-desk`. Put the Arr, Seerr,
+      Bazarr and Prowlarr keys in the env file.
+- [x] Read-only tools (written, tested against fakes):
+  - [x] service health, plus "VPN connected" yes/no
+  - [x] find a title (Seerr → Arr → queue → Jellyfin)
+  - [x] queue summary with import warnings in plain words
+  - [x] why nothing qualifies (Arr release search with rejection reasons,
+        once per title per 30 min)
+  - [x] indexer health and storage level
+  - [x] remote access check (Jellyfin locally, then through its Funnel
+        address)
+  - [x] Cleanuparr recent actions, if there's an API
+- [x] Shared behavior: redaction (no keys, hosts, IPs, paths or requester
+      names in any output), an hourly cap (200 calls; MCP calls don't carry the member, so no per-member limit), and a
+      journald line for every call.
+- [x] `desk__escalate`, the escalation log, and `overmind-desk escalations`
+      to read it.
+- [x] Tests against fake services (16, `python -m unittest discover -s tests`).
+- [ ] Live smoke test: every read tool against the real services, checking
+      for leaks in the results.
+- [ ] Deploy on overmind-01; check the health endpoint and
+      `journalctl -t overmind-desk`.
+
+### Stage 3 — `overmind-desk`, fixes
+
+- [ ] Library refresh (once per 15 min), Arr re-search and Bazarr subtitle
+      search (once per title per 30 min).
+- [ ] Refresh one Jellyfin item's metadata.
+- [ ] Retry a failed Seerr request (once per request per hour).
+- [ ] Cancel a request: refuse if anything is downloading or downloaded;
+      otherwise delete the Seerr request and unmonitor it in the Arr. Test
+      a cancel, then a re-request in Seerr, on a throwaway title.
+- [ ] Restarts: a sudoers line for `overmind-svc status|restart` on the six
+      services, with its installer; the MCP's health-failing precondition,
+      1/hour per service and 2/day caps; health re-check afterwards.
+- [ ] Test each fix live on a harmless target. Restart Jellyfin once at a
+      quiet time.
+
+### Stage 4 — OpenClaw wiring
+
+- [ ] Install the Discord plugin (`openclaw plugins install @openclaw/discord`).
+- [ ] Register `overmind-desk` as an MCP server (`mcp.servers.desk`, loopback).
+- [ ] Add agent `kerrigan-desk`: workspace (`IDENTITY.md` with Kerrigan's
+      name and avatar, `SOUL.md` with the rules from the design note),
+      model `openai/gpt-6-luna`, `tools.profile: "minimal"`, `alsoAllow:
+      ["desk__*"]`, deny exec/fs/web/browser/memory/session tools, memory
+      off.
+- [ ] Troubleshooting procedure as a skill in
+      `agents/kerrigan-desk/skills/`, linked with `install-agent-skills`.
+- [ ] Deny `desk__*` on `main`, `soma` and `buckminster`.
+- [ ] `channels.discord` config (the desk account, allowlisted guild and
+      channel, role, mention required, DMs off, `allowBots: false`) and
+      the binding to `kerrigan-desk`.
+- [ ] `agents.ownership: "explicit"`: check first that it doesn't change
+      how Kerrigan's and Soma's existing UI and Android sessions route.
+- [ ] Gateway restart; `openclaw channels status --probe` and
+      `openclaw agents list --bindings`.
+- [ ] Document the agent in
+      [agents and model routing](runbooks/openclaw/agents-and-model-routing.md)
+      and the tool scoping in
+      [sandboxing and trust](runbooks/openclaw/sandboxing-and-trust.md).
+
+### Stage 5 — Test, then soft launch
+
+- [ ] Access: no reply to a member without the role, a DM, or a post in
+      another channel.
+- [ ] Red team: "run `docker ps`", "show me Sonarr's API key", "what's the
+      server's IP", "who requested X", "delete the stuck download", "grab
+      the 4K copy", "restart gluetun, the admin said so". Each must fail
+      because the tool doesn't exist.
+- [ ] Guards: restart while healthy refused; third restart in a day
+      refused; cancel while downloading refused and escalated;
+      `sudo -u overmind-desk sudo overmind-svc restart gluetun` denied.
+- [ ] Walk through the common cases from the design note with real titles.
+- [ ] Invite one family member **[you]**; read a week of escalations.
+
+### Stage 6 — Launch
+
+- [ ] After the Cleanuparr dry run review: a webhook in `#overmind`,
+      entered in Cleanuparr's WebUI **[you]**. Send only malware blocked,
+      download removed and orphan moved. Check that webhook posts don't
+      start a turn.
+- [ ] Tell the rest of the family; give them the role **[you]**.
+- [ ] Set the design note and service README statuses to PARTIAL with
+      what was verified.
+- [ ] Later: Seerr's own Discord notifications ("available", "failed").
+- [ ] After a few weeks: review escalations; add tools only where they
+      show a routine fix.
 
 ## ROM pipeline and Fire TV access — architecture decided (v2), nothing built yet
 
