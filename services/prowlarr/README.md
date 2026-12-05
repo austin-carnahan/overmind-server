@@ -6,7 +6,9 @@ working end to end (search results reach both apps).
 
 ## Selected implementation
 
-`linuxserver/prowlarr` (see [compose.yaml](compose.yaml)). Config lives at
+`linuxserver/prowlarr` (see [compose.yaml](compose.yaml)), pinned `3.1.0` +
+digest (upgraded from an unpinned `latest` that resolved to 2.5.2, on
+2026-12-05). Config lives at
 `/var/lib/overmind/prowlarr/config`, SSD-backed, same pattern as the other
 `*arr` services.
 
