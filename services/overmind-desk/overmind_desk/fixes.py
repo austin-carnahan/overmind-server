@@ -9,13 +9,17 @@ are two-step: without confirm=True they only say what they would do.
 
 Nothing here deletes files, removes downloads, grabs a release or changes a
 setting. Limits come from the design note's "What she can do"."""
+import calendar
 import time
 
 from . import svc
 from .http import ServiceError
 from .restarts import RestartLog
 from .services import Clients
-from .tools import NOT_IN_ARR, _queue_entry, _year, arr_series_for, arr_target
+from .tools import NOT_IN_ARR, _allowed_qualities, _queue_entry, _reason, _year, arr_series_for, arr_target, categorize
+
+# The same profile names as services/radarr/promote-early-release.sh.
+EARLY_PROFILE, DEFAULT_PROFILE = "Early Release - Temporary", "Default"
 
 LABELS = {"jellyfin": "Jellyfin", "seerr": "Seerr", "sonarr": "Sonarr", "radarr": "Radarr",
           "prowlarr": "Prowlarr", "bazarr": "Bazarr"}
@@ -124,11 +128,15 @@ def research(c: Clients, title: str, year: int | None, season: int | None, limit
     wait = limiter(f"search:{name}:{item['id']}", 1800)
     if wait:
         return _limited("A search for this title", wait)
+    return {"done": True, "searched": label, "season": season if name == "sonarr" else None,
+            **_search_and_report(c, name, item["id"], body, wait_s, sleep)}
+
+
+def _search_and_report(c: Clients, name: str, item_id: int, body: dict, wait_s: float, sleep) -> dict:
     cmd = c.arr_command(name, body)
     search = _await_command(c, name, cmd.get("id"), wait_s, sleep) if cmd.get("id") else "started"
-    downloading = _downloads(c, name, item["id"])
-    out = {"done": True, "searched": label, "season": season if name == "sonarr" else None,
-           "search": search, "downloading_now": downloading}
+    downloading = _downloads(c, name, item_id)
+    out = {"search": search, "downloading_now": downloading}
     if search == "finished" and not downloading:
         out["note"] = ("Nothing acceptable was found. why_nothing_qualifies explains what's out there and why it "
                        "was turned down.")
@@ -136,6 +144,86 @@ def research(c: Clients, title: str, year: int | None, season: int | None, limit
         out["note"] = "The search is still going; check the queue in a few minutes."
     elif search == "failed":
         out["note"] = "The search itself failed; check indexer_health."
+    return out
+
+
+def _released(movie: dict, now: float) -> str:
+    """The earliest digital or disc release date that has passed (YYYY-MM-DD), or ''."""
+    passed = []
+    for field in ("digitalRelease", "physicalRelease"):
+        when = movie.get(field) or ""
+        try:
+            t = calendar.timegm(time.strptime(when[:19], "%Y-%m-%dT%H:%M:%S"))   # Radarr's dates are UTC
+        except ValueError:
+            continue
+        if t <= now:
+            passed.append(when[:10])
+    return min(passed) if passed else ""
+
+
+def _proper_copies(c: Clients, movie: dict, default_id: int) -> dict:
+    """Search now and count copies that only fail Early Release's quality rule but would pass
+    Default's: a quality Default allows, under its size limit, with someone sharing it."""
+    allowed = _allowed_qualities(c.quality_profile("radarr", default_id).get("items"))
+    caps = {d.get("quality", {}).get("name"): d.get("maxSize") for d in c.quality_definitions("radarr")}
+    runtime = movie.get("runtime") or 0
+    proper, qualities = 0, set()
+    for rel in c.releases("radarr", movieId=movie["id"]):
+        q = ((rel.get("quality") or {}).get("quality") or {}).get("name")
+        if q not in allowed or not (rel.get("seeders") or 0):
+            continue
+        cap = caps.get(q)
+        if cap and runtime and (rel.get("size") or 0) > cap * runtime * 1024 * 1024:
+            continue
+        if any(categorize(_reason(r)) not in ("quality_not_wanted",) for r in rel.get("rejections") or []):
+            continue
+        proper += 1
+        qualities.add(q)
+    return {"proper_copies": proper, "qualities": sorted(qualities)}
+
+
+def promote_early_release(c: Clients, title: str, year: int | None, proper_copy_out: bool, limiter,
+                          wait_s: float = 60, sleep=time.sleep, now=time.time) -> dict:
+    target = arr_target(c, title, year)
+    if not target or target[0] != "radarr":
+        return {"done": False, "reason": "No movie by that name in Radarr. This only applies to movies."}
+    _, movie, _ = target
+    label = _label(movie)
+    profiles = {p.get("name"): p.get("id") for p in c.quality_profiles("radarr")}
+    early, default = profiles.get(EARLY_PROFILE), profiles.get(DEFAULT_PROFILE)
+    if early is None or default is None:
+        return {"done": False, "escalate": True, "reason": "Radarr's profiles aren't what this tool expects. Escalate it."}
+    if movie.get("qualityProfileId") != early:
+        return {"done": False, "title": label, "reason": "It isn't on Early Release, so there's nothing to promote. "
+                                                         "research or why_nothing_qualifies may help instead."}
+    if not movie.get("monitored"):
+        return {"done": False, "title": label, "reason": "It isn't being watched for (not monitored). If they still "
+                                                         "want it, they can request it again in Seerr."}
+    released = _released(movie, now())
+    if not released and not proper_copy_out:
+        return {"done": False, "title": label,
+                "reason": "No digital or disc release date has passed yet, so it stays on Early Release (cam copies "
+                          "only). If the person says a proper copy is out, call again with proper_copy_out=true and "
+                          "the search results will be checked first."}
+    wait = limiter(f"search:radarr:{movie['id']}", 1800)
+    if wait:
+        return _limited("A search for this movie", wait)
+    evidence = {}
+    if not released:
+        evidence = _proper_copies(c, movie, default)
+        if not evidence["proper_copies"]:
+            return {"done": False, "title": label, **evidence,
+                    "reason": "The search found no proper copy yet (only cams or copies too big for the server), so it "
+                              "stays on Early Release. Copies labelled as proper before the official release are often "
+                              "relabelled cams. It's promoted automatically once a digital or disc date passes."}
+    c.radarr_set_profile(movie["id"], default)
+    now_on = c.arr_item("radarr", movie["id"]).get("qualityProfileId")
+    if now_on != default:
+        return {"done": False, "title": label, "escalate": True, "reason": "Radarr didn't take the change. Escalate it."}
+    out = {"done": True, "promoted": label, "because": f"released {released}" if released else
+           f"{evidence['proper_copies']} proper copies found ({', '.join(evidence['qualities'])})"}
+    out.update(_search_and_report(c, "radarr", movie["id"], {"name": "MoviesSearch", "movieIds": [movie["id"]]},
+                                  wait_s, sleep))
     return out
 
 

@@ -150,6 +150,18 @@ def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=
                    lambda: fixes.research(clients, title[:200], year, season, limits.once_per, sleep=sleep))
 
     @mcp.tool
+    def promote_early_release(title: str, year: int | None = None, proper_copy_out: bool = False) -> dict:
+        """For a movie on the Early Release profile (cam copies only, for films still in theaters): switch it
+        to the normal profile and search for a proper copy. Allowed once a digital or disc release date has
+        passed (a daily job does this too, but TMDb dates can be missing or late). If the person says a
+        proper copy is out but no date has passed, set proper_copy_out=true: the search results are checked
+        first and it's promoted only if real copies turn up. Once per movie per 30 minutes, shared with
+        research. Never moves a movie to Early Release."""
+        return run("promote_early_release", {"title": title, "year": year, "proper_copy_out": proper_copy_out},
+                   lambda: fixes.promote_early_release(clients, title[:200], year, proper_copy_out, limits.once_per,
+                                                       sleep=sleep))
+
+    @mcp.tool
     def subtitle_search(title: str, year: int | None = None) -> dict:
         """Search for missing subtitles for a movie, or for every episode of a show that's on the server,
         and say what's still missing afterwards. Once per title per 30 minutes."""

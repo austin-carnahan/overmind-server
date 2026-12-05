@@ -80,6 +80,9 @@ class Clients:
         data = self._arr(name, f"/queue?pageSize=100{extra}") or {}
         return data.get("records", [])
 
+    def quality_profiles(self, name: str) -> list:
+        return self._arr(name, "/qualityprofile") or []
+
     def quality_profile(self, name: str, profile_id: int) -> dict:
         return self._arr(name, f"/qualityprofile/{int(profile_id)}") or {}
 
@@ -164,6 +167,10 @@ class Clients:
         path, key = ("/movie/editor", "movieIds") if name == "radarr" else ("/series/editor", "seriesIds")
         self._write(f"{svc.url}/api/v3{path}", {"X-Api-Key": svc.key}, "PUT",
                     {key: [int(item_id)], "monitored": bool(monitored)})
+
+    def radarr_set_profile(self, movie_id: int, profile_id: int):
+        self._write(f"{self.cfg.radarr.url}/api/v3/movie/editor", {"X-Api-Key": self.cfg.radarr.key}, "PUT",
+                    {"movieIds": [int(movie_id)], "qualityProfileId": int(profile_id)})
 
     def bazarr_search_missing(self, kind: str, arr_id: int):
         """Bazarr searches the providers before it answers, so this can take a while."""

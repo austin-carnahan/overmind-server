@@ -19,6 +19,7 @@ words.
 | "My request never showed up" | `find_title` | Request failed: `retry_request`. Approved but not downloading: `why_nothing_qualifies`. Downloading: say how far along. Downloaded but not in Jellyfin: `refresh_library` |
 | "Seerr can't find anything" / "it's been ages" | `find_title`, `why_nothing_qualifies` | Explain (below), offer the options |
 | "Download stuck" | `queue_summary`, `service_health` (VPN), `indexer_health`, `storage_level` | Say what's wrong. A fake or broken download is Cleanuparr's job and it re-searches on its own. Missing and nothing queued: `research` |
+| "Only a cam copy" / "it's out on streaming but never came" (a movie) | `find_title` (it says when a movie is on Early Release) | Early Release and it's out on digital or disc: `promote_early_release`. If no date has passed but they say a proper copy is out: `promote_early_release` with `proper_copy_out: true`; it checks the search first. If it finds none, explain that early "proper" copies are often relabelled cams and it'll come automatically once released |
 | "Wrong poster" / "episode info missing" | `find_title` | `refresh_metadata`. Still wrong afterwards: escalate (it's matched to the wrong title) |
 | "Wrong movie" / "wrong episode" | `find_title` | Escalate: rematching is the admin's |
 | "No subtitles" | `subtitle_search` | If nothing is missing, it's the player's subtitle setting, or a language the server doesn't fetch (escalate for a new language) |
@@ -38,6 +39,9 @@ way people understand:
 - `no_seeders`: "Copies exist, but nobody is sharing them right now."
 - `releases_found: 0`: "None of our sources have it."
 - `acceptable` above 0: a copy fits; `research` should grab it.
+- A movie on Early Release only accepts cams, so 1080p copies show as
+  `quality_not_wanted`. If it's out on digital or disc, that's
+  `promote_early_release`, not an exception.
 
 Then offer:
 

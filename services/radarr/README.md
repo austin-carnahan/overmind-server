@@ -77,7 +77,8 @@ fakes cluster before the digital release date.
 [promote-early-release.sh](promote-early-release.sh) runs daily. It looks for
 monitored movies on Early Release whose **digital or physical release date**
 (from TMDb, via Radarr) has passed, switches them to Default and starts a
-search. A movie with no such date yet stays on Early Release; ask for a
+search. A movie with no such date yet stays on Early Release; ask Kerrigan
+(`promote_early_release` in [overmind-desk](../overmind-desk/README.md)) or the admin for a
 manual switch if one is clearly out. Added 2026-12-05; the first run switched
 You Can See Everything (digital release 2026-11-24, CAM copy until then).
 

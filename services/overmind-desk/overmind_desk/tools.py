@@ -114,7 +114,7 @@ def find_title(c: Clients, title: str) -> dict:
         return {"matches": [], "note": "Seerr found nothing by that name."}
     movies = c.radarr_movies() if any(r["mediaType"] == "movie" for r in results) else []
     series = c.sonarr_series() if any(r["mediaType"] == "tv" for r in results) else []
-    queues = {}
+    queues, profiles = {}, None
     try:
         jf = c.jellyfin_search(title)
     except ServiceError:
@@ -139,6 +139,14 @@ def find_title(c: Clients, title: str) -> dict:
             if m:
                 entry["downloader"] = {"added": True, "monitored": m.get("monitored"),
                                        "file": "in the library" if m.get("hasFile") else "no file yet"}
+                if profiles is None:
+                    try:
+                        profiles = {p.get("id"): p.get("name") for p in c.quality_profiles("radarr")}
+                    except ServiceError:
+                        profiles = {}
+                if profiles.get(m.get("qualityProfileId")) == "Early Release - Temporary":
+                    entry["downloader"]["profile"] = ("Early Release: cam copies only, until it's out on digital "
+                                                      "or disc (promote_early_release)")
                 q = queues.setdefault("radarr", c.queue("radarr"))
                 entry["downloading"] = [_queue_entry(i, "movie") for i in q if i.get("movieId") == m.get("id")]
             else:

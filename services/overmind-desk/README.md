@@ -45,6 +45,7 @@ a reason); `"escalate": true` means the design says to pass it on.
 | `refresh_library` | Jellyfin library scan | Once per 15 min |
 | `refresh_metadata` | Re-fetch one Jellyfin item's details and images (never a rematch) | Once per item per 15 min |
 | `research` | Arr search for a monitored, missing movie, season or show; reports the search result and any download it started | Once per title per 30 min |
+| `promote_early_release` | Moves a monitored movie from Early Release to Default, then searches: once a digital or disc date has passed, or with `proper_copy_out=true` only if a live search shows a copy Default accepts. Never the other way | Once per movie per 30 min, shared with `research` |
 | `subtitle_search` | Bazarr search-missing for a movie or a whole show; skipped if nothing is missing; reports what's still missing | Once per title per 30 min |
 | `retry_request` | Seerr retry of a *failed* request; reports its new state | Once per request per hour |
 | `cancel_request` | Two-step (preview, then `confirm=true`). Refused while downloading or with any file on the server. Unmonitors in the Arr, then deletes the Seerr request(s); never touches files | — |

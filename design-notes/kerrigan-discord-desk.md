@@ -150,6 +150,7 @@ Common cases she should handle well:
 | Re-search | Start an Arr search for a monitored movie, season or show that's missing. Once per title per 30 minutes |
 | Subtitle search | Start a Bazarr search for a movie or a show's episodes, only if Bazarr lists subtitles as missing. Once per title per 30 minutes |
 | Refresh one item's metadata | Refresh metadata and images for one Jellyfin item, at most once per item per 15 minutes. Rematching it to a different title is escalated |
+| Promote an Early Release movie | Move a monitored movie from Early Release (cam copies only) to Default, then search. Only once a digital or disc release date has passed, or when the person says a proper copy is out and the search results show one (a 1080p copy Default allows, under its size limit, with seeders). Once per movie per 30 minutes, shared with re-search. Never the other way ([below](#early-release-promotion)) |
 | Retry a failed request | Re-send a Seerr request that failed to reach Sonarr/Radarr. Once per request per hour |
 | Cancel a request | Only when nothing from it is downloading or downloaded ([details](#cancelling-a-request)) |
 | Restart a service | Jellyfin, Seerr, Bazarr, Sonarr, Radarr or Prowlarr, under the [restart rules](#restarts) |
@@ -191,6 +192,26 @@ Then she offers what's possible:
 4. **Ask for an exception.** "Grab the 3 GB copy anyway" or "get it in 4K"
    is escalated. She never grabs a rejected release or changes a profile:
    the limits exist for the disk and the Pi.
+
+### Early Release promotion
+
+Added 2026-12-05. Radarr's "Early Release - Temporary" profile allows only cam
+and screener copies, for films still in theaters, and never upgrades by
+itself ([why](../services/radarr/README.md#early-release--default-on-the-release-date)).
+A daily job moves movies to Default once TMDb lists a digital or disc date
+that has passed. She can do the same for one movie when the job hasn't yet:
+TMDb has no date, or the movie missed the daily run.
+
+- Only from Early Release to Default. A general "change a movie's profile"
+  tool could move movies onto Early Release and pull in cams, so that stays
+  out of bounds.
+- With a passed digital or disc date, she promotes and searches.
+- Without one, only if the person says a proper copy is out. She then checks
+  the search results first and promotes only if a copy Default would accept
+  is there. Copies labelled WEB-DL before the official release are often
+  relabelled cams, which is why the profile exists, so the evidence is
+  checked rather than taken on someone's word. A wrongly promoted movie can
+  be moved back in Radarr.
 
 ### Cancelling a request
 
@@ -279,7 +300,8 @@ lower quality makes the Pi transcode, so it's a stopgap, not a fix.
   [Cleanuparr ownership boundaries](../services/cleanuparr/README.md#ownership-boundaries)).
 - File, approve or deny Seerr requests, or grab a release the Arr rejected.
 - Change settings in any service, including quality profiles, size limits
-  and request limits, or anything about network, VPN, DNS or remote access.
+  and request limits (the one exception is promoting a movie from Early
+  Release to Default, [above](#early-release-promotion)), or anything about network, VPN, DNS or remote access.
   She can check remote access; she can't change it.
 - Restart gluetun or Transmission (restarting gluetun restarts Transmission
   and touches the VPN boundary), or Cleanuparr, Maintainerr, Pi-hole, Caddy,

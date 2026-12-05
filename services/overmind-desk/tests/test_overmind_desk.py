@@ -196,7 +196,7 @@ class DeskTest(DeskBase):
             "service_health", "find_title", "queue_summary", "why_nothing_qualifies", "indexer_health",
             "storage_level", "remote_access_check", "cleanuparr_recent", "escalate",
             "refresh_library", "refresh_metadata", "research", "subtitle_search", "retry_request",
-            "cancel_request", "restart_service"]))
+            "cancel_request", "restart_service", "promote_early_release"]))
 
     def test_service_health(self):
         r = self.call("service_health")
@@ -403,6 +403,68 @@ class FixTest(DeskBase):
         r = self.call("research", {"title": "dune"})
         self.assertIn("not monitored", r["reason"])
         self.assertEqual(self.writes(), [])
+
+    def _early(self, **movie):
+        ROUTES["/radarr/api/v3/qualityprofile"] = (200, [{"id": 6, "name": "Default"},
+                                                         {"id": 8, "name": "Early Release - Temporary"}])
+        ROUTES["/radarr/api/v3/queue"] = (200, {"records": []})
+        ROUTES["/radarr/api/v3/movie"] = (200, [{**self.saved["/radarr/api/v3/movie"][1][0], "qualityProfileId": 8,
+                                                 **movie}])
+        ROUTES["/radarr/api/v3/movie/10"] = (200, {"id": 10, "qualityProfileId": 8})
+        WRITES[("POST", "/radarr/api/v3/command")] = (201, {"id": 9})
+        ROUTES["/radarr/api/v3/command/9"] = (200, {"status": "completed"})
+
+        def switch(q, body):
+            ROUTES["/radarr/api/v3/movie/10"] = (200, {"id": 10, "qualityProfileId": body["qualityProfileId"]})
+            return 202, []
+        WRITES[("PUT", "/radarr/api/v3/movie/editor")] = switch
+
+    def test_promote_only_from_early_release(self):
+        self._early(qualityProfileId=6)
+        r = self.call("promote_early_release", {"title": "dune", "year": 2021})
+        self.assertIn("isn't on Early Release", r["reason"])
+        self._early(monitored=False, digitalRelease="2026-01-01T00:00:00Z")
+        self.assertIn("not monitored", self.call("promote_early_release", {"title": "dune"})["reason"])
+        self.assertEqual(self.writes(), [])
+
+    def test_promote_after_release_date(self):
+        self._early(digitalRelease="2026-01-10T00:00:00Z", physicalRelease="2099-01-01T00:00:00Z")
+        r = self.call("promote_early_release", {"title": "dune", "year": 2021})
+        self.assertTrue(r["done"])
+        self.assertEqual(r["because"], "released 2026-01-10")
+        self.assertEqual([(m, p, b) for m, p, _, b in self.writes()],
+                         [("PUT", "/radarr/api/v3/movie/editor", {"movieIds": [10], "qualityProfileId": 6}),
+                          ("POST", "/radarr/api/v3/command", {"name": "MoviesSearch", "movieIds": [10]})])
+        self.assertTrue(self.call("promote_early_release", {"title": "dune"})["limited"])
+        self.assertTrue(self.call("research", {"title": "dune"})["limited"])      # shared with re-searches
+        self._early()
+        self.assertIn("Early Release", self.call("find_title", {"title": "dune"})["matches"][0]["downloader"]["profile"])
+
+    def test_promote_without_date_needs_proper_copies(self):
+        self._early(physicalRelease="2099-01-01T00:00:00Z")
+        r = self.call("promote_early_release", {"title": "dune"})
+        self.assertIn("proper_copy_out", r["reason"])
+        cam = {"title": "Dune.CAM", "size": 1_500_000_000, "seeders": 90, "approved": True,
+               "quality": {"quality": {"name": "CAM"}}, "rejections": []}
+        ROUTES["/radarr/api/v3/release"] = (200, [cam, {
+            "title": "Dune.2021.1080p.WEB-DL.huge", "size": 9_000_000_000, "seeders": 40, "approved": False,
+            "quality": {"quality": {"name": "WEBDL-1080p"}}, "rejections": ["WEBDL-1080p is not wanted in profile"]}])
+        r = self.call("promote_early_release", {"title": "dune", "proper_copy_out": True})
+        self.assertFalse(r["done"])
+        self.assertEqual(r["proper_copies"], 0)                                  # too big for Default
+        self.assertEqual(self.writes(), [])
+
+        self.setUp_limits_cleared()
+        ROUTES["/radarr/api/v3/release"] = (200, [cam, {
+            "title": "Dune.2021.1080p.WEB-DL", "size": 3_000_000_000, "seeders": 12, "approved": False,
+            "quality": {"quality": {"name": "WEBDL-1080p"}}, "rejections": ["WEBDL-1080p is not wanted in profile"]}])
+        r = self.call("promote_early_release", {"title": "dune", "proper_copy_out": True})
+        self.assertTrue(r["done"])
+        self.assertEqual(r["because"], "1 proper copies found (WEBDL-1080p)")
+        self.assertEqual(self.writes("PUT")[0][3], {"movieIds": [10], "qualityProfileId": 6})
+
+    def setUp_limits_cleared(self):
+        self.app = self.build()          # a fresh desk: in-memory limits start empty
 
     def test_subtitle_search(self):
         self.assertIn("isn't on the server", self.call("subtitle_search", {"title": "dune"})["reason"])
