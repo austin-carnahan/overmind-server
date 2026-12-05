@@ -3,6 +3,15 @@
 **Status:** PROPOSED — see [status legend](../../../design-notes/README.md#status-legend).
 No automatic import is implemented.
 
+**Decision (2026-12-05): not building this gate for movies/TV for now.**
+Radarr/Sonarr keep importing straight from Transmission. The threat actually
+seen is fake releases (executables and archives posing as video), which
+[Cleanuparr](../../cleanuparr/README.md)'s malware blocker and failed-import
+handling address, plus the Arr apps' own executable checks. ClamAV on the Pi
+costs ~1-1.5 GB RAM for signatures and scans tens of GB of video slowly, for
+little benefit on video files. Revisit on the mini-PC, or if something
+Cleanuparr doesn't catch gets through.
+
 1. Download completes in Transmission (see [transmission](../../transmission/README.md));
    once seeding-safe, treat it as an ordinary arrival under `/var/spool/overmind/media/movies`
    or `media/tv`.

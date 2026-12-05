@@ -1,9 +1,11 @@
 # ContainerNursery
 
-**Status:** PROPOSED — see [status legend](../../design-notes/README.md#status-legend);
-[compose.yaml](compose.yaml) and [config/config.yml](config/config.yml) below,
-not yet deployed (`docker compose -f services/compose.yaml up -d` not yet run
-with this fragment included).
+**Status:** PARTIAL — see [status legend](../../design-notes/README.md#status-legend);
+deployed (running on `overmind-01` since 2026-07-27, image `1.9.0` pinned by
+digest), managing only `doclet` via Caddy. [compose.yaml](compose.yaml) and
+[config/config.yml](config/config.yml) below. It only wakes containers on HTTP
+requests that come through Caddy by host name, so it doesn't fit services
+called directly by other containers (e.g. Prowlarr → cloudflare-solver).
 
 ## What this is for
 

@@ -114,20 +114,12 @@ To change the password:
   - Fix option: publish it on Overmind's Tailscale address only.
   - The Arr apps are unaffected either way: they reach `gluetun:9091` over
     the Docker network.
-- **No inbound peer connections.**
-  - gluetun runs PIA with `VPN_PORT_FORWARDING=off`, so nothing can connect
-    in. `51413` published on the host doesn't reach the tunnel.
-  - Transmission can upload only to peers it reaches itself. Seeding is slow,
-    and many torrents will end at the 24-hour idle limit before reaching
-    1.25.
-  - Its own port mapping (`port-forwarding-enabled`, UPnP/NAT-PMP) looks for
-    a router inside the tunnel and can never succeed. That's why the log
-    shows a "Not forwarded" ↔ "Starting" line every 8 s.
-  - A fix means PIA port forwarding, which reportedly isn't offered on US
-    servers (this runs in Chicago; to confirm). That means a non-US region,
-    plus gluetun's port-forwarding hook writing the assigned port into
-    Transmission's `peer-port`.
-  - Undecided (2026-10-28).
+- **No inbound peer connections** — resolved 2026-12-05. PIA port
+  forwarding is on (Canadian regions; no US PIA region offers it), and
+  `services/pia/sync-transmission-port.sh` keeps Transmission's peer-port equal
+  to the forwarded port and its in-tunnel UPnP/NAT-PMP off (that was the
+  "Not forwarded" ↔ "Starting" log line every 8 s). Port test: open. See
+  [pia](../pia/README.md#port-forwarding-trial-from-2026-12-05).
 
 ## Still to verify before unattended use
 

@@ -2,9 +2,10 @@
 
 **Status:** PARTIAL — see [status legend](../../design-notes/README.md#status-legend);
 deployed and connected to Prowlarr/Transmission the same way as
-[Radarr](../radarr/README.md); not yet separately exercised with a real TV
-download the way Radarr's movie pipeline was. Set the Quality Profile
-deliberately (uncheck Remux/2160p unless wanted) — same reasoning as Radarr.
+[Radarr](../radarr/README.md). Real TV downloads (single episodes and season
+packs) grab, import and clean up end to end since 2026-09. Queue cleanup of
+stuck/fake downloads: [Cleanuparr](../cleanuparr/README.md). Quality profile
+below.
 
 ## Selected implementation
 
