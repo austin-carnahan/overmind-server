@@ -119,10 +119,11 @@ patch = {
 }
 json.dump(patch, open(out, "w"), indent=2)
 PY
-oc config patch --file "$patch" --dry-run
+# the desk account's guild map is the installer's: replace it, so a corrected ID doesn't leave the old one
+oc config patch --file "$patch" --replace-path channels.discord.accounts.desk.guilds --dry-run
 backup=$cfg.bak-kerrigan-desk-$(date +%Y%m%d-%H%M%S)
 cp -p "$cfg" "$backup"
-oc config patch --file "$patch"
+oc config patch --file "$patch" --replace-path channels.discord.accounts.desk.guilds
 oc config validate
 echo "config patched; backup: $backup"
 
