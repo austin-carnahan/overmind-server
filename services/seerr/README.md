@@ -28,8 +28,13 @@ If it's offline, Jellyfin/Radarr/Sonarr/Transmission keep working normally.
 - **Services**: connect Radarr (`http://radarr:7878`) and Sonarr
   (`http://sonarr:8989`), mark the appropriate instances as defaults for
   movie/TV requests respectively.
-- **Permissions**: configure request limits per user; trusted users can be
-  auto-approved.
+- **Permissions**: new users get **Request + Auto-Approve** by default
+  (Settings → Users → Default Permissions; `defaultPermissions` 160) since
+  2026-12-05, so requests go straight to Radarr/Sonarr without waiting for the
+  admin. Before that it was Request only (32). Users created earlier keep
+  their own permissions. No request limits are set. Rollback: untick
+  Auto-Approve there, or restore `~/seerr-backup-20261205-142017/settings.json`
+  on overmind-01 and restart Seerr.
 - Use a **separate Jellyfin API key** from Maintainerr's, not a shared one —
   least-privilege, same reasoning as every other API-key integration in this
   project.
