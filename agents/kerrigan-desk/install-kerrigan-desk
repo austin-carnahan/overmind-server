@@ -18,7 +18,9 @@
 # It doesn't restart the Gateway (root): mcp.* changes need `sudo systemctl restart openclaw-gateway`.
 #
 # Discord IDs aren't in git; pass them in the environment:
-#   sudo -u openclaw env DESK_GUILD_ID=… DESK_CHANNEL_ID=… DESK_ROLE_ID=… DESK_APP_ID=… \
+# DESK_BOT_ROLE_ID is the role Discord creates for the bot, also named after it. People pick it from
+# the @-autocomplete instead of the bot user, so a mention of it counts as mentioning her.
+#   sudo -u openclaw env DESK_GUILD_ID=… DESK_CHANNEL_ID=… DESK_ROLE_ID=… DESK_APP_ID=… DESK_BOT_ROLE_ID=… \
 #     bash /opt/overmind/agents/kerrigan-desk/install-kerrigan-desk
 #
 # Rollback: restore the backup it prints (cp it over ~/.openclaw/openclaw.json), then restart the Gateway.
@@ -28,10 +30,11 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 if [ "$(id -un)" != openclaw ]; then
     exec sudo -u openclaw env DESK_GUILD_ID="${DESK_GUILD_ID:-}" DESK_CHANNEL_ID="${DESK_CHANNEL_ID:-}" \
-        DESK_ROLE_ID="${DESK_ROLE_ID:-}" DESK_APP_ID="${DESK_APP_ID:-}" bash "$here/install-kerrigan-desk" "$@"
+        DESK_ROLE_ID="${DESK_ROLE_ID:-}" DESK_APP_ID="${DESK_APP_ID:-}" DESK_BOT_ROLE_ID="${DESK_BOT_ROLE_ID:-}" \
+        bash "$here/install-kerrigan-desk" "$@"
 fi
 cd ~
-for v in DESK_GUILD_ID DESK_CHANNEL_ID DESK_ROLE_ID DESK_APP_ID; do
+for v in DESK_GUILD_ID DESK_CHANNEL_ID DESK_ROLE_ID DESK_APP_ID DESK_BOT_ROLE_ID; do
     [[ ${!v:-} =~ ^[0-9]{15,22}$ ]] || { echo "$v must be a Discord ID (digits); nothing changed" >&2; exit 1; }
 done
 oc() { bash -lc "openclaw $(printf '%q ' "$@")"; }
@@ -92,6 +95,8 @@ patch = {
         "model": "openai/gpt-6-luna",
         "modelPolicy": {"allow": ["openai/gpt-6-luna"]},   # members can't /model her onto a pricier model
         "identity": {"name": "Kerrigan", "avatar": "assets/kerrigan.png"},
+        # the bot's own role, raw or as rendered text, counts as mentioning her
+        "groupChat": {"mentionPatterns": [f"<@&{env['DESK_BOT_ROLE_ID']}>", "@[Kk]errigan\\b"]},
         "sandbox": {"mode": "off"},
         "skills": ["overmind-desk-help"],
         "memory": {"search": {"enabled": False}},
@@ -106,7 +111,8 @@ patch = {
             "token": {"source": "store", "provider": "default", "id": "DISCORD_DESK_BOT_TOKEN"},
             "applicationId": env["DESK_APP_ID"],
             "guilds": {env["DESK_GUILD_ID"]: {
-                "requireMention": True, "ignoreOtherMentions": True,
+                # ignoreOtherMentions would drop a mention of the bot's role as "someone else"
+                "requireMention": True, "ignoreOtherMentions": False,
                 "roles": [env["DESK_ROLE_ID"]],
                 "channels": {env["DESK_CHANNEL_ID"]: {"enabled": True}}}}}}}},
     "bindings": [{"agentId": "kerrigan-desk", "match": {"channel": "discord", "accountId": "desk"}}],
