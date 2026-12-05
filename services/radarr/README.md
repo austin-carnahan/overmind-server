@@ -8,9 +8,17 @@ unless you actually want 40-80GB+ files) rather than trusting the default.
 
 ## Selected implementation
 
-`linuxserver/radarr` (see [compose.yaml](compose.yaml)). Config lives at
-`/var/lib/overmind/radarr/config` and works today without the SSD; `/movies`
-does not, see below.
+`linuxserver/radarr` (see [compose.yaml](compose.yaml)), pinned `7.0.3` +
+digest (upgraded from an unpinned `latest` that resolved to 6.3.0, on
+2026-12-05). Config lives at `/var/lib/overmind/radarr/config` and works today
+without the SSD; `/movies` does not, see below.
+
+Since Radarr 7, Transmission 4's label support changes the download layout:
+new movie torrents land directly in Transmission's download directory
+(`/downloads/complete/<name>`) tagged with the `radarr` label, not in a
+`radarr/` category subfolder. Torrents from before the upgrade are still
+matched by that subfolder. Anything that matches movie downloads by path
+should use the label instead.
 
 `/downloads` is mounted **read-only**, pointed at the same host directory as
 [Transmission's](../transmission/README.md) `TRANSMISSION_DOWNLOAD_ROOT`, at

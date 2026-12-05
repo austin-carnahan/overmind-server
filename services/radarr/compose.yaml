@@ -1,8 +1,9 @@
 services:
   radarr:
-    # Verify and pin an exact current tag before real deployment; this is an
-    # example, not a version selection.
-    image: linuxserver/radarr:latest
+    # Pinned by version tag and immutable digest (6.3.0 → 7.0.3 on
+    # 2026-12-05). Back up /config before upgrading: releases migrate the DB.
+    # Rollback: restore that copy and pin 6.3.0.10514-ls315.
+    image: linuxserver/radarr:7.0.3.10918-ls329@sha256:77dff080a4596fc5d13ed3af0753aa34747d7b600b8d7b831b6f5bb9e1cbeb9b
     container_name: radarr
     env_file:
       - ./.env
