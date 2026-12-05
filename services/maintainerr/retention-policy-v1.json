@@ -40,7 +40,7 @@
       "legacy_names": [
         "Overmind retention — shows"
       ],
-      "description": "Ended shows fully watched by at least one user and inactive for 30 days, unless any Jellyfin user favorited them. Kept in Leaving Soon for 14 days before Sonarr deletes the whole show.",
+      "description": "Ended shows that at least one user started and nobody has watched for 30 days, unless any Jellyfin user favorited them. Kept in Leaving Soon for 14 days before Sonarr deletes the whole show.",
       "library_type": "show",
       "library_title": "Shows",
       "data_type": "show",
@@ -49,7 +49,7 @@
       "conditions": [
         {
           "application": "Jellyfin",
-          "property": "sw_allEpisodesSeenBy",
+          "property": "sw_watchers",
           "action": "exists"
         },
         {

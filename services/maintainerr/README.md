@@ -58,8 +58,8 @@ sufficient — don't add one preemptively.
 Movie: watched at least once + inactive for 30 days + no Jellyfin favorites
   → Leaving Soon — Movies for 14 days → whole-movie delete through Radarr
 
-Show: ended + fully watched by at least one Jellyfin user
-      + inactive for 30 days + no Jellyfin favorites
+Show: ended + started by at least one Jellyfin user
+      + no episode watched for 30 days + no Jellyfin favorites
   → Leaving Soon — TV for 14 days → whole-show delete through Sonarr
 
 Episode (any show): watched + last viewed more than 30 days ago
@@ -71,7 +71,7 @@ Episode (any show): watched + last viewed more than 30 days ago
 **2026-12-05 changes.** The show rule used to require the show to be
 *unmonitored* as well. Sonarr never unmonitors a show by itself, so in practice
 no show ever qualified, and ongoing shows (SNL, Last Week Tonight) grew
-forever. That condition is gone, and the new episode rule clears watched
+forever. That condition is gone. The show rule also no longer needs anyone to have *finished* the show (decided the same day): an ended show nobody has watched for 30 days goes, so abandoned shows don't linger with their unwatched episodes. Someone on a long break from a show loses it and can request it again from Seerr, or heart it to keep it. The new episode rule clears watched
 episodes of every show, ended or not. Maintainerr's episode `Delete` also
 unmonitors the episode in Sonarr (checked in the v3.33.0 source), so Sonarr
 doesn't download it again, and it removes a torrent only if that torrent
