@@ -37,16 +37,26 @@ Movies and Shows libraries, so nothing here is ever queued for deletion.
 - **Internet metadata off** for this library. TMDb/TVDB don't list most of
   these films and would mismatch them; titles come from the file names and
   the season posters from the disc covers.
-- **Acquisition.** Add the Internet Archive torrent by hand in Transmission
-  with the `manual` label and fetch only the DVD image, booklet and
-  index (the Archive's low-res MP4 derivatives are letterboxed into 4:3 at
-  ~630 kbps). `manual` is matched by neither Radarr nor Sonarr, and
-  Cleanuparr's blocker and stall rules act only on Arr queue items.
-  Transmission doesn't escape `#` in web-seed URLs, so files named like
-  `Wholphin #1.ISO` 404 from the Archive's web seeds. For those, stop the
-  torrent, fetch the file over HTTPS from inside the `transmission`
-  container (as user `abc`, so it egresses through gluetun) into the
-  torrent's own path, and check it against the Archive's MD5.
+- **Acquisition.** Download the DVD image, booklet, index and cover scan
+  over HTTPS from the Internet Archive straight to the Mac that encodes
+  them, and check each file against the MD5 in the item's
+  `archive.org/metadata/<id>` record. Skip the Archive's low-res MP4
+  derivatives: they are letterboxed into 4:3 at ~630 kbps. Transmission
+  isn't used. Tried 2026-12-05: the Archive torrents had no working peers,
+  Transmission didn't use their web seeds, and its web seeds don't escape
+  `#` in file names. Fetching over HTTPS through gluetun/PIA ran at
+  ~16 KB/s against ~5.8 MB/s direct. This is a plain HTTPS download from a
+  library, so the PIA requirement for torrent traffic doesn't apply. The Pi
+  only receives the finished encodes.
+- **Artwork.** Each issue's cover is the season poster
+  (`seasonNN-poster.jpg` in the series folder). Season backdrops go in the
+  season folder as `backdrop.jpg`, `backdrop-1.jpg`, …: cover spreads,
+  disc art, booklet photos. Episode images are `<episode>-thumb.jpg`, taken
+  from booklet production stills where there are any and from frames of
+  the encode otherwise, centred on a blurred 16:9 fill. Jellyfin can't
+  attach images as extras, so a booklet becomes a 1080p page-spread video,
+  one chapter per spread, in `Season NN/extras/`. The original PDF and
+  scans stay in the season folder; Jellyfin ignores them.
 - **Encoding** happens off the Pi, on the Mac, with HandBrakeCLI: one file
   per DVD title, letterbox bars auto-cropped, anamorphic preserved,
   telecine/interlacing handled, H.264 (x264 slow, RF 22 with light
