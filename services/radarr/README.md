@@ -56,6 +56,8 @@ Bluray encodes are still rejected and compact ones get through. Found while
 checking Wild Mountain Thyme, which had 26 copies rejected as "not wanted in
 profile"; its re-search then grabbed a Bluray-1080p copy.
 
+**Minimum free space: 250 GB** (Settings › Media Management › Importing, 250000 MB, set 2026-12-05). Below that, imports stop instead of filling the SSD; downloads still finish but wait in the queue. It's a backstop: the [daily disk check](../../scripts/README.md) warns at 70% use, long before this point (about 86%).
+
 Rollback: the previous profile and quality definitions were saved on
 `overmind-01` in `~/radarr-backup-20261205-131553/` (`qualityprofile-6.json`,
 `qualitydefinition.json`). PUT them back to `/api/v3/qualityprofile/6` and

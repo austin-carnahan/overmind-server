@@ -20,7 +20,7 @@ yes, it's an installer. If no, it's a one-off task.
 | `backup`, `restore` | Back up and restore host state |
 | `bootstrap` | First-time host setup |
 | `health-check` | Read-only checks of systemd services and mounts |
-| `disk-check` | Daily disk-usage check: warns on Discord when the SSD passes 70% (SD card 80%). Cron: `5 7 * * * /opt/overmind/scripts/disk-check >> /var/lib/overmind/disk-check/disk-check.log 2>&1`. Webhook URL in `/var/lib/overmind/disk-check/discord.env` (`DISCORD_WEBHOOK_URL=...`, mode 600, not in the repo); `--dry-run` shows the message, `--test` sends one now |
+| `disk-check` | Daily disk-usage check: warns on Discord when the SSD passes 70% (SD card 80%). Cron: `5 7 * * * /opt/overmind/scripts/disk-check >> /var/lib/overmind/disk-check/disk-check.log 2>&1`. Webhook URL in `/var/lib/overmind/disk-check/discord.env` (`DISCORD_WEBHOOK_URL=...`, mode 600, not in the repo; currently the media channel's webhook, so warnings are visible to users); `--dry-run` shows the message, `--test` sends one now |
 | `check-repo` | Read-only validation of the repository's examples, links and shell scripts |
 | `sync-dns-rewrites` | Apply `hosts/dns-rewrites.yaml` to AdGuard |
 | `apply-maintainerr-retention` | Apply the versioned Maintainerr retention policy |
