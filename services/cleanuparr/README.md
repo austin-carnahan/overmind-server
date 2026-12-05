@@ -72,8 +72,9 @@ are for you, in the browser:
    **Stall rule "stalled":** max strikes 48 (about 4 h of no progress at the
    5-minute interval), reset strikes on progress of at least 10 MB, public and
    private, 0–100 %. Deliberately forgiving: hard-to-find older or newer
-   releases can take hours to find peers. **Downloading metadata:** max
-   strikes 48 too, for magnets that never find a peer.
+   releases can take hours to find peers. (Leave **Downloading metadata**
+   at 0: it's qBittorrent-only. A Transmission magnet that never gets its
+   metadata should fall under the stall rule instead; confirm in the dry run.)
 6. **Download Cleaner:** orphaned files only (scan `/downloads/complete`,
    exclude `Minerva_Myrient`, orphan folder `/downloads/orphaned`, min age
    24 h, purge after: empty during the dry run). Seeding rules off.
