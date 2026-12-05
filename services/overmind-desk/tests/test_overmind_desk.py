@@ -410,9 +410,16 @@ class FixTest(DeskBase):
         ROUTES["/bazarr/api/episodes"] = (200, {"data": [{"missing_subtitles": []},
                                                          {"missing_subtitles": [{"name": "English", "code2": "en"}]}]})
         r = self.call("subtitle_search", {"title": "twin peaks"})
-        self.assertEqual(r["episodes_still_missing_subtitles"], 1)
+        self.assertEqual(r["episodes_missing_subtitles"], {"before": 1, "after": 1})
         (m, p, q, _), = self.writes()
         self.assertEqual((m, p, q), ("PATCH", "/bazarr/api/series", "seriesid=7&action=search-missing"))
+
+    def test_subtitle_search_nothing_missing(self):
+        ROUTES["/radarr/api/v3/movie"] = (200, [{**self.saved["/radarr/api/v3/movie"][1][0], "hasFile": True}])
+        ROUTES["/bazarr/api/movies"] = (200, {"data": [{"missing_subtitles": []}]})
+        r = self.call("subtitle_search", {"title": "dune"})
+        self.assertTrue(r["nothing_missing"])
+        self.assertEqual(self.writes(), [])
 
     def test_retry_request(self):
         self.assertIn("nothing to retry", self.call("retry_request", {"title": "dune"})["reason"])

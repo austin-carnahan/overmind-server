@@ -151,6 +151,12 @@ def subtitle_search(c: Clients, title: str, year: int | None, limiter) -> dict:
                                                          "find subtitles for."}
     if kind == "tv" and not (item.get("statistics") or {}).get("episodeFileCount"):
         return {"done": False, "title": label, "reason": "No episodes are on the server yet."}
+    before = c.bazarr_missing(kind, item["id"])
+    if not any(before):
+        return {"done": False, "title": label, "nothing_missing": True,
+                "reason": "Bazarr has every subtitle language this server is set to fetch for it. If they can't see "
+                          "them, check the subtitle setting in their player, or escalate a request for another "
+                          "language."}
     wait = limiter(f"subtitles:{name}:{item['id']}", 1800)
     if wait:
         return _limited("A subtitle search for this title", wait)
@@ -173,8 +179,8 @@ def subtitle_search(c: Clients, title: str, year: int | None, limiter) -> dict:
                        if not langs else "No acceptable subtitles found yet for: " + ", ".join(langs)
                        + ". Bazarr keeps looking on its own schedule.")
     else:
-        lacking = sum(1 for m in missing if m)
-        out["episodes_still_missing_subtitles"] = lacking
+        lacking, had = sum(1 for m in missing if m), sum(1 for m in before if m)
+        out["episodes_missing_subtitles"] = {"before": had, "after": lacking}
         out["note"] = ("Every episode on the server has its subtitles now." if not lacking else
                        f"{lacking} episodes still have no acceptable subtitles; Bazarr keeps looking on its own "
                        "schedule.")
