@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# Install the kerrigan-desk agent (Kerrigan's Discord help desk) into OpenClaw. Runs as `openclaw`
+# (re-runs itself with `sudo -u openclaw` otherwise). Idempotent. Design:
+# design-notes/kerrigan-discord-desk.md. Prerequisites: overmind-desk healthy on 127.0.0.1:8003, and the
+# bot token in OpenClaw's secret store as DISCORD_DESK_BOT_TOKEN.
+#
+# What it does:
+#   1. workspace ~/.openclaw/agents/kerrigan-desk/workspace from agents/kerrigan-desk/workspace/ (copied,
+#      so the files exist before the first run and OpenClaw never seeds its first-run BOOTSTRAP.md);
+#      the avatar is copied from main's workspace.
+#   2. the Discord channel plugin, pinned to the installed core's version.
+#   3. one validated config patch (backed up first, dry-run first): mcp.servers.desk; the agent entry
+#      (minimal profile + desk__* only, every built-in tool group denied, sandbox off because sandboxed
+#      turns drop MCP tools and it has no shell or file tools anyway, memory off, only its own skill);
+#      desk__* added to the other agents' deny lists; channels.discord with the desk account; the binding.
+#   4. its skill, through install-agent-skills.
+# It doesn't restart the Gateway (root): mcp.* changes need `sudo systemctl restart openclaw-gateway`.
+#
+# Discord IDs aren't in git; pass them in the environment:
+#   sudo -u openclaw env DESK_GUILD_ID=… DESK_CHANNEL_ID=… DESK_ROLE_ID=… DESK_APP_ID=… \
+#     bash /opt/overmind/agents/kerrigan-desk/install-kerrigan-desk
+#
+# Rollback: restore the backup it prints (cp it over ~/.openclaw/openclaw.json), then restart the Gateway.
+# The workspace and plugin can stay; `openclaw plugins uninstall discord` removes the plugin.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+if [ "$(id -un)" != openclaw ]; then
+    exec sudo -u openclaw env DESK_GUILD_ID="${DESK_GUILD_ID:-}" DESK_CHANNEL_ID="${DESK_CHANNEL_ID:-}" \
+        DESK_ROLE_ID="${DESK_ROLE_ID:-}" DESK_APP_ID="${DESK_APP_ID:-}" bash "$here/install-kerrigan-desk" "$@"
+fi
+cd ~
+for v in DESK_GUILD_ID DESK_CHANNEL_ID DESK_ROLE_ID DESK_APP_ID; do
+    [[ ${!v:-} =~ ^[0-9]{15,22}$ ]] || { echo "$v must be a Discord ID (digits); nothing changed" >&2; exit 1; }
+done
+oc() { bash -lc "openclaw $(printf '%q ' "$@")"; }
+agent=kerrigan-desk
+root=$HOME/.openclaw/agents/$agent
+ws=$root/workspace
+cfg=$(oc config file | tail -n 1)
+cfg=${cfg/#\~/$HOME}
+
+curl -sf --max-time 10 http://127.0.0.1:8003/healthz >/dev/null \
+    || { echo "overmind-desk isn't healthy on 127.0.0.1:8003; install it first. Nothing changed" >&2; exit 1; }
+
+# 1. workspace
+mkdir -p "$ws/assets" "$root/agent"
+install -m 0644 "$here"/workspace/*.md "$ws/"
+[ -f "$HOME/.openclaw/workspace/assets/kerrigan.png" ] && install -m 0644 "$HOME/.openclaw/workspace/assets/kerrigan.png" "$ws/assets/"
+echo "workspace: $ws ($(ls "$ws" | tr '\n' ' '))"
+
+# 2. Discord plugin, pinned to core
+core=$(oc --version | grep -oE '[0-9]{4}\.[0-9]+\.[0-9]+' | head -n 1)
+if oc plugins list 2>/dev/null | grep -qi discord; then
+    echo "discord plugin: already installed"
+else
+    oc plugins install "npm:@openclaw/discord@$core" --pin
+fi
+
+# 3. config patch
+tmp=$(mktemp -d "$HOME/.openclaw/kerrigan-desk.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+patch=$tmp/patch.json
+oc config get agents.entries --json >"$tmp/entries.json"
+oc config get bindings --json >"$tmp/bindings.json" 2>/dev/null || true
+python3 - "$tmp" "$ws" "$root/agent" <<'PY'
+import json, os, sys
+tmp, ws, agent_dir = sys.argv[1:4]
+out = f"{tmp}/patch.json"
+entries = json.load(open(f"{tmp}/entries.json"))
+try:
+    bindings = json.load(open(f"{tmp}/bindings.json"))
+except ValueError:
+    bindings = None
+if isinstance(bindings, list) and any(b.get("agentId") != "kerrigan-desk" for b in bindings):
+    sys.exit("config has other bindings; this patch would replace them. Merge by hand. Nothing changed")
+env = os.environ
+deny_desk = {}
+for other in ("main", "soma", "buckminster"):
+    if other in entries:
+        deny = list((entries[other].get("tools") or {}).get("deny") or [])
+        if "desk__*" not in deny:
+            deny.append("desk__*")
+        deny_desk[other] = {"tools": {"deny": deny}}
+patch = {
+    "mcp": {"servers": {"desk": {"url": "http://127.0.0.1:8003/mcp", "transport": "streamable-http",
+                                 "requestTimeoutMs": 300000}}},   # a restart can take ~4.5 min
+    "agents": {"entries": {**deny_desk, "kerrigan-desk": {
+        "name": "Kerrigan (help desk)",
+        "workspace": ws, "agentDir": agent_dir,
+        "model": "openai/gpt-6-luna",
+        "identity": {"name": "Kerrigan", "avatar": "assets/kerrigan.png"},
+        "sandbox": {"mode": "off"},
+        "skills": ["overmind-desk-help"],
+        "memory": {"search": {"enabled": False}},
+        "tools": {"profile": "minimal", "alsoAllow": ["desk__*"],
+                  "deny": ["group:openclaw", "group:fs", "group:runtime", "canvas",
+                           "garmin__*", "cerebrate__*", "gimp_gimp_*", "sweethome3d_*"]},
+    }}},
+    "channels": {"discord": {
+        "enabled": True, "dmPolicy": "disabled", "groupPolicy": "allowlist", "allowBots": False,
+        "accounts": {"desk": {
+            "token": {"source": "store", "provider": "default", "id": "DISCORD_DESK_BOT_TOKEN"},
+            "applicationId": env["DESK_APP_ID"],
+            "guilds": {env["DESK_GUILD_ID"]: {
+                "requireMention": True, "ignoreOtherMentions": True,
+                "roles": [env["DESK_ROLE_ID"]],
+                "channels": {env["DESK_CHANNEL_ID"]: {"enabled": True}}}}}}}},
+    "bindings": [{"agentId": "kerrigan-desk", "match": {"channel": "discord", "accountId": "desk"}}],
+}
+json.dump(patch, open(out, "w"), indent=2)
+PY
+oc config patch --file "$patch" --dry-run
+backup=$cfg.bak-kerrigan-desk-$(date +%Y%m%d-%H%M%S)
+cp -p "$cfg" "$backup"
+oc config patch --file "$patch"
+oc config validate
+echo "config patched; backup: $backup"
+
+# 4. skill
+bash /opt/overmind/agents/install-agent-skills "$agent"
+
+echo
+echo "Next (root): sudo systemctl restart openclaw-gateway; then, as openclaw:"
+echo "  openclaw agents list --bindings; openclaw channels status --probe; openclaw mcp probe desk"

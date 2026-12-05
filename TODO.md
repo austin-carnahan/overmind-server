@@ -150,9 +150,11 @@ Built and installed 2026-12-05 (f76c1e2, 2fb9f02). Live results below.
       the same day escalated; history in `restarts.jsonl` in the state dir;
       health re-check afterwards. Live: refused for healthy Jellyfin and for
       gluetun.
-- [ ] A real restart through the desk: stop Bazarr (nobody watching notices)
-      with `overmind-svc stop bazarr`, then `restart_service bazarr` preview
-      and confirm. Needs the operator's OK; the logic is unit-tested.
+- [x] A real restart through the desk (2026-12-05, operator's OK): Bazarr
+      stopped by hand; `service_health` said stopped; the preview named the
+      reason; confirm restarted it in 69 s and reported it working; a
+      further restart was refused as healthy. `journalctl -t overmind-svc`
+      shows `restart bazarr: ok`.
 
 ### Stage 4 — OpenClaw wiring
 
