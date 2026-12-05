@@ -1,6 +1,6 @@
 # Maintainerr
 
-**Status:** PARTIAL — Maintainerr 3.13.0 is deployed on `overmind-01` with
+**Status:** PARTIAL — Maintainerr 3.33.0 is deployed on `overmind-01` with
 its private state at `/var/lib/overmind/maintainerr/data`. The retention policy
 is defined in [retention-policy-v1.json](retention-policy-v1.json) and applied
 from the deployed checkout. See [status legend](../../design-notes/README.md#status-legend)
@@ -13,7 +13,7 @@ verified real before adopting it: 2,200+ stars, described by its own README
 as "looks and smells like Seerr, does the opposite" (a companion project, not
 affiliated infrastructure), confirmed `linux/amd64` + `arm64`.
 
-Pinned `3.13.0` + digest. Before upgrading, test the image and resolve a fresh
+Pinned `3.33.0` + digest (upgraded from `3.13.0` on 2026-12-05). Before upgrading, test the image and resolve a fresh
 digest deliberately.
 Data lives at `/var/lib/overmind/maintainerr/data`, SSD-backed. Runs as
 `user: 1000:1000` directly (this image's own convention, not PUID/PGID env

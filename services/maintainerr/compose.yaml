@@ -5,7 +5,7 @@ services:
     # CPUs — explicitly does not apply to arm64. Pinned by stable version tag
     # and immutable digest — resolve a fresh digest before actually
     # deploying.
-    image: ghcr.io/maintainerr/maintainerr:3.13.0@sha256:077060b2c206cce97eb0539aadb0e83cb8ed2add2c3dcd62d2ca631943d1d4a7
+    image: ghcr.io/maintainerr/maintainerr:3.33.0@sha256:124b53cfec9c17dae03a69243b0a2e7b6de740150112b5210b784ce8fa0a2852
     container_name: maintainerr
     user: "1000:1000"
     env_file:

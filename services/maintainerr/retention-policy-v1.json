@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "maintainerr_version": "3.13.0",
+  "maintainerr_version": "3.33.0",
   "grace_period_days": 14,
   "groups": [
     {
