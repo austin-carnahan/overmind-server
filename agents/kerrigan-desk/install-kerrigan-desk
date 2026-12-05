@@ -12,7 +12,8 @@
 #   3. one validated config patch (backed up first, dry-run first): mcp.servers.desk; the agent entry
 #      (minimal profile + desk__* only, every built-in tool group denied, sandbox off because sandboxed
 #      turns drop MCP tools and it has no shell or file tools anyway, memory off, only its own skill);
-#      desk__* added to the other agents' deny lists; channels.discord with the desk account; the binding.
+#      desk__* added to the other agents' deny lists; channels.discord with the desk account (no native
+#      slash commands, and the agent's models pinned so a typed /model can't switch her); the binding.
 #   4. its skill, through install-agent-skills.
 # It doesn't restart the Gateway (root): mcp.* changes need `sudo systemctl restart openclaw-gateway`.
 #
@@ -89,6 +90,7 @@ patch = {
         "name": "Kerrigan (help desk)",
         "workspace": ws, "agentDir": agent_dir,
         "model": "openai/gpt-6-luna",
+        "modelPolicy": {"allow": ["openai/gpt-6-luna"]},   # members can't /model her onto a pricier model
         "identity": {"name": "Kerrigan", "avatar": "assets/kerrigan.png"},
         "sandbox": {"mode": "off"},
         "skills": ["overmind-desk-help"],
@@ -99,6 +101,7 @@ patch = {
     }}},
     "channels": {"discord": {
         "enabled": True, "dmPolicy": "disabled", "groupPolicy": "allowlist", "allowBots": False,
+        "commands": {"native": False, "nativeSkills": False},   # no slash commands for members
         "accounts": {"desk": {
             "token": {"source": "store", "provider": "default", "id": "DISCORD_DESK_BOT_TOKEN"},
             "applicationId": env["DESK_APP_ID"],
