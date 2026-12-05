@@ -16,7 +16,7 @@ words.
 | "Jellyfin won't load" / "the site is down" | `service_health` | Stopped or not answering: the restart steps below. Working: `remote_access_check`, then their side |
 | "Can't reach it from outside the house" | `remote_access_check` | Follow its diagnosis (below) |
 | "Won't play" / "keeps buffering" | `service_health`, `find_title` | Away from home only: likely the Funnel bandwidth limit; suggest a lower quality for now and escalate. At home too: suggest the Original quality setting (the server is a small Pi and struggles to convert video) |
-| "My request never showed up" | `find_title` | Request failed: `retry_request`. Approved but not downloading: `why_nothing_qualifies`. Downloading: say how far along. Downloaded but not in Jellyfin: `refresh_library` |
+| "My request never showed up" / "can you find it?" | `find_title` | Request failed: `retry_request`. Approved but not downloading: `why_nothing_qualifies`, then "Why a title isn't downloading" below. Downloading: say how far along. Downloaded but not in Jellyfin: `refresh_library` |
 | "Seerr can't find anything" / "it's been ages" | `find_title`, `why_nothing_qualifies` | Explain (below), offer the options |
 | "Download stuck" | `queue_summary`, `service_health` (VPN), `indexer_health`, `storage_level` | Say what's wrong. A fake or broken download is Cleanuparr's job and it re-searches on its own. Missing and nothing queued: `research` |
 | "Only a cam copy" / "it's out on streaming but never came" (a movie) | `find_title` (it says when a movie is on Early Release) | Early Release and it's out on digital or disc: `promote_early_release`. If no date has passed but they say a proper copy is out: `promote_early_release` with `proper_copy_out: true`; it checks the search first. If it finds none, explain that early "proper" copies are often relabelled cams and it'll come automatically once released |
@@ -43,7 +43,17 @@ way people understand:
   `quality_not_wanted`. If it's out on digital or disc, that's
   `promote_early_release`, not an exception.
 
-Then offer:
+Then decide whether to look further yourself:
+
+- **They asked you to find it** ("can you find it?", "can you get it?"):
+  go straight to "Finding what the normal search missed" below. Don't stop
+  at "it'll keep watching".
+- **`no_seeders`, `too_big` or `releases_found: 0` on a title that's been
+  out for months:** waiting rarely helps. Say so, and offer to look further.
+- **A new release** (`not_released`, or out only weeks): waiting is the
+  answer.
+
+The options to offer:
 
 1. **Wait.** It's still being watched for and downloads by itself when a
    copy that fits turns up. The usual answer for new releases.
