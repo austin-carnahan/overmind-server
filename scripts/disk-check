@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Daily disk check: warn the operator on Discord when a filesystem passes its
+# threshold. The SSD holds the library, downloads, Inbox and Docker; the SD
+# card holds only the OS.
+#
+# Scheduled daily from austin's crontab on overmind-01, so a filesystem over
+# its threshold produces one warning a day until it's back under.
+#
+# The webhook URL is a secret: it lives only in $WEBHOOK_ENV
+# (DISCORD_WEBHOOK_URL=...), mode 600, never in this repository. Without it
+# the check still runs and logs, and exits 1 when over threshold, so the
+# missing alert path is visible rather than silent.
+#
+# Usage: disk-check [--dry-run] [--test]
+#   --dry-run  print what would be sent; send nothing
+#   --test     send a test message now, whatever the usage
+set -euo pipefail
+
+WEBHOOK_ENV="${WEBHOOK_ENV:-/var/lib/overmind/disk-check/discord.env}"
+# mount point:threshold percent:label
+CHECKS=(
+  "/mnt/disks/ssd1:70:SSD (library, downloads, Inbox, Docker)"
+  "/:80:SD card (OS)"
+)
+# Shown in the warning so it says what is using the space (low I/O priority).
+BREAKDOWN=(/mnt/library/tv /mnt/library/movies /mnt/library/romsets /mnt/downloads /var/spool/overmind)
+
+dry_run=0 test=0
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) dry_run=1 ;;
+    --test) test=1 ;;
+    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+
+log() { echo "$(date -Is) $*"; }
+
+over=()
+status=()
+for check in "${CHECKS[@]}"; do
+  IFS=: read -r mount limit label <<<"$check"
+  if ! mountpoint -q "$mount"; then
+    over+=("$label: $mount is NOT MOUNTED")
+    status+=("$mount unmounted")
+    continue
+  fi
+  read -r used size avail <<<"$(df -B1 --output=used,size,avail "$mount" | tail -n1)"
+  pct=$(( (used * 100 + size - 1) / size ))
+  status+=("$mount ${pct}%")
+  if (( pct >= limit )); then
+    over+=("$label: **${pct}%** used (threshold ${limit}%), $(numfmt --to=iec "$avail") free of $(numfmt --to=iec "$size")")
+  fi
+done
+
+if (( ${#over[@]} == 0 && ! test )); then
+  log "ok: ${status[*]}"
+  exit 0
+fi
+
+msg="**Overmind disk check**"
+(( test )) && msg+=" (test message)"
+for line in "${over[@]}"; do msg+=$'\n'"- $line"; done
+(( ${#over[@]} == 0 )) && msg+=$'\n'"- all filesystems under threshold: ${status[*]}"
+msg+=$'\n'"Biggest areas:"
+while read -r sz path; do
+  msg+=$'\n'"- \`$path\`: $sz"
+done < <(nice -n 19 ionice -c3 du -sh "${BREAKDOWN[@]}" 2>/dev/null | sort -h -r)
+
+if (( dry_run )); then
+  log "dry run: would send:"; printf '%s\n' "$msg"
+  exit 0
+fi
+
+if [[ ! -r "$WEBHOOK_ENV" ]]; then
+  log "ALERT not sent (no webhook configured in $WEBHOOK_ENV): ${over[*]:-test}" >&2
+  exit 1
+fi
+# shellcheck disable=SC1090
+. "$WEBHOOK_ENV"
+: "${DISCORD_WEBHOOK_URL:?DISCORD_WEBHOOK_URL missing in $WEBHOOK_ENV}"
+
+payload="$(MSG="$msg" python3 -c 'import json,os;print(json.dumps({"content":os.environ["MSG"],"allowed_mentions":{"parse":[]}}))')"
+code="$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+  -d "$payload" "$DISCORD_WEBHOOK_URL")"
+if [[ "$code" != 2* ]]; then
+  log "ALERT send failed (HTTP $code): ${over[*]:-test}" >&2
+  exit 1
+fi
+log "alert sent: ${over[*]:-test message} (${status[*]})"
