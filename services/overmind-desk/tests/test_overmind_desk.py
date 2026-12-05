@@ -617,6 +617,9 @@ class ProposalTest(FixBase):
     def test_propose_validation(self):
         self.assertIn("magnet link", self.propose(link="ftp://example.org/x.torrent")["reason"])
         self.assertIn("magnet link", self.propose(link="magnet:?dn=no-hash")["reason"])
+        page = self.propose(link="https://archive.org/details/TheTerrorOfTinyTown1938_802")["reason"]
+        self.assertIn("not the .torrent file", page)
+        self.assertIn("archive.org/download/<identifier>/<identifier>_archive.torrent", page)
         self.assertIn("page where", self.propose(page_url="")["reason"])
         self.assertIn("4K", self.propose(release_title="Dune.2021.2160p.UHD")["reason"])
         self.assertIn("season", self.propose(title="twin peaks", year=1990)["reason"])

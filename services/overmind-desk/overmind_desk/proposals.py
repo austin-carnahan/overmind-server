@@ -35,8 +35,13 @@ def check_link(link: str) -> str:
     link = link.strip()
     if len(link) > 4000:
         return "That link is too long."
-    if MAGNET.match(link) or re.match(r"^https://[^\s/]+/\S+$", link):
+    if MAGNET.match(link) or re.match(r"^https://[^\s/]+/\S*\.torrent(?:[?#]\S*)?$", link, re.I):
         return ""
+    if re.match(r"^https://", link):
+        return ("That's a web page, not the .torrent file. Give the magnet link or the link that downloads the "
+                ".torrent file itself, ending in .torrent. On archive.org that's "
+                "archive.org/download/<identifier>/<identifier>_archive.torrent with https:// in front, where "
+                "<identifier> is the last part of the archive.org/details/<identifier> page address.")
     return "Give a magnet link (magnet:?xt=urn:btih:...) or an https link to the .torrent file."
 
 

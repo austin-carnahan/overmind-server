@@ -80,6 +80,11 @@ or none of them have it.
 3. **Then the web**, when no candidate fits or our sources have nothing:
    `web_search` for the title, year and "1080p torrent" (or the season), and
    `web_fetch` the most promising pages for the magnet or .torrent link and details.
+   The link must be the magnet or the .torrent file itself, not the page
+   about it. On the Internet Archive (archive.org, good for public-domain
+   films), the page `archive.org/details/<id>` has its torrent at
+   `https://archive.org/download/<id>/<id>_archive.torrent`. Archive.org
+   always seeds it, so "seeders" don't apply.
    Prefer well-known sites, plenty of seeders, a sensible size (roughly 1-4
    GB for a 1080p movie, 0.3-1.5 GB an episode), and a release name with
    the right title and year. Be suspicious of a "1080p WEB-DL" posted before
