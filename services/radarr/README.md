@@ -45,7 +45,8 @@ Profile **Default** (id 6, the one Seerr requests use) allows SDTV through
 1080p (DVD, HDTV, WEB-DL, WEBRip, Bluray-720p, Bluray-1080p); no Remux, no
 2160p, no BR-DISK. Every 720p and 1080p quality is capped at **38 MB/min**
 (preferred 15), about 3.8 GB for a 100-minute film. Profile 8, "Early
-Release - Temporary", is separate and unchanged.
+Release - Temporary", is separate (see
+[below](#early-release--default-on-the-release-date)).
 
 **Bluray-1080p allowed since 2026-12-05**, matching
 [Sonarr's 2026-11-29 change](../sonarr/README.md#quality-profile-and-size-limits).
@@ -63,6 +64,33 @@ Profiles › Default.
 
 Verify: Settings › Quality shows Bluray-1080p max 38; an interactive search
 for an older film shows Bluray-1080p copies under the cap as approved.
+
+## Early Release → Default on the release date
+
+Profile 8, **Early Release - Temporary**, allows only cam and screener
+qualities (CAM, TELESYNC, TELECINE, REGIONAL, DVDSCR). It's meant for movies
+still in theaters. It never upgrades by itself, and that's deliberate:
+allowing WEB/Bluray in it would let fake "WEB-DL 1080p" releases, often
+relabelled cams, replace a working cam before any real release exists. Those
+fakes cluster before the digital release date.
+
+[promote-early-release.sh](promote-early-release.sh) runs daily. It looks for
+monitored movies on Early Release whose **digital or physical release date**
+(from TMDb, via Radarr) has passed, switches them to Default and starts a
+search. A movie with no such date yet stays on Early Release; ask for a
+manual switch if one is clearly out. Added 2026-12-05; the first run switched
+You Can See Everything (digital release 2026-11-24, CAM copy until then).
+
+```sh
+# austin's crontab on overmind-01
+40 6 * * * /opt/overmind/services/radarr/promote-early-release.sh >> /var/lib/overmind/radarr/promote-early-release.log 2>&1
+```
+
+Verify: `promote-early-release.sh --dry-run` lists what it would switch, or
+"nothing to promote"; the log gets one line a day.
+
+Rollback: remove the crontab line. A switched movie can be moved back in
+Radarr (Movie › Edit › Quality Profile); nothing else depends on the script.
 
 ## Removing a download: use Radarr, not Transmission
 
