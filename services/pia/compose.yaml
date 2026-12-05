@@ -1,8 +1,11 @@
 services:
   gluetun:
-    # Verify and pin an exact current tag before real deployment; this is an
-    # example, not a version selection.
-    image: qmcgaw/gluetun:latest
+    # Pinned by digest (2026-12-05): the `latest` build of commit 8e39ca5
+    # (built 2026-12-04). No tagged release yet carries the PIA port-forwarding
+    # fixes this setup relies on (#3503 retry on first failure, #3574 stale
+    # port refresh; v3.41.4-rc2 lacks #3574). Rollback image kept locally as
+    # overmind-rollback/gluetun:2026-09-09-2942553 -- see README.md.
+    image: qmcgaw/gluetun@sha256:ebc2f52f2a7bd31fa48f37fb68be2bd56718280171e1a6b6393f1fb168afef5c
     container_name: gluetun
     cap_add:
       - NET_ADMIN
@@ -13,11 +16,24 @@ services:
     environment:
       VPN_SERVICE_PROVIDER: "private internet access"
       VPN_TYPE: openvpn # gluetun has no native WireGuard support for PIA
+      # No US PIA region offers port forwarding (PIA's server list,
+      # 2026-12-05: every US region port_forward=false). Nearest that do.
+      # Overrides any SERVER_REGIONS left in .env.
+      SERVER_REGIONS: "CA Toronto,CA Ontario,CA Montreal"
+      PORT_FORWARD_ONLY: "on"
+      VPN_PORT_FORWARDING: "on"
+      # Read by sync-transmission-port.sh on the host via the bind mount.
+      VPN_PORT_FORWARDING_STATUS_FILE: /gluetun/forwarded_port
+    volumes:
+      # Persisted so PIA keeps the same forwarded port (up to ~60 days).
+      - /var/lib/overmind/gluetun:/gluetun
     ports:
       # Transmission has no network namespace of its own (see
       # services/transmission/compose.yaml's network_mode: service:gluetun),
       # so its ports are published here instead.
       - "9091:9091" # Transmission WebUI, reachable only over Tailscale (no router port-forward)
+      # Unused by peers: inbound peer traffic arrives through the tunnel on
+      # PIA's forwarded port, not on the host. Kept to avoid an unrelated change.
       - "51413:51413" # Transmission peer port, TCP
       - "51413:51413/udp" # Transmission peer port, UDP
     restart: unless-stopped
