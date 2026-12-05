@@ -144,8 +144,7 @@ def find_title(c: Clients, title: str) -> dict:
             else:
                 entry["downloader"] = {"added": False}
         else:
-            s = next((x for x in series if x.get("tmdbId") == r.get("id")
-                      or (mi.get("tvdbId") and x.get("tvdbId") == mi.get("tvdbId"))), None)
+            s = arr_series_for(series, r)
             if s:
                 st = s.get("statistics") or {}
                 have, wanted = st.get("episodeFileCount", 0), st.get("episodeCount", 0)
@@ -224,28 +223,40 @@ def _limits(c: Clients, name: str, profile_id: int, runtime_min: int) -> dict:
     return out
 
 
-def why_nothing_qualifies(c: Clients, title: str, season: int | None = None, limiter=None) -> dict:
-    results = c.seerr_search(title)[:5]
+def arr_target(c: Clients, title: str, year: int | None = None):
+    """The first Seerr match (optionally of that year) that Sonarr or Radarr has:
+    ("radarr"|"sonarr", Arr item, Seerr result), or None."""
     movies, series = None, None
-    target = None
-    for r in results:
+    for r in c.seerr_search(title)[:5]:
+        if year and _year(r) != str(year):
+            continue
         if r["mediaType"] == "movie":
             movies = movies if movies is not None else c.radarr_movies()
             m = next((x for x in movies if x.get("tmdbId") == r.get("id")), None)
             if m:
-                target = ("radarr", m, r)
-                break
+                return "radarr", m, r
         else:
             series = series if series is not None else c.sonarr_series()
-            mi = r.get("mediaInfo") or {}
-            s = next((x for x in series if x.get("tmdbId") == r.get("id")
-                      or (mi.get("tvdbId") and x.get("tvdbId") == mi.get("tvdbId"))), None)
+            s = arr_series_for(series, r)
             if s:
-                target = ("sonarr", s, r)
-                break
+                return "sonarr", s, r
+    return None
+
+
+def arr_series_for(series: list, r: dict):
+    mi = r.get("mediaInfo") or {}
+    return next((x for x in series if x.get("tmdbId") == r.get("id")
+                 or (mi.get("tvdbId") and x.get("tvdbId") == mi.get("tvdbId"))), None)
+
+
+NOT_IN_ARR = ("It isn't in Sonarr or Radarr yet, so nothing has been searched. "
+              "It may not be requested, or the request may still need approval.")
+
+
+def why_nothing_qualifies(c: Clients, title: str, season: int | None = None, limiter=None) -> dict:
+    target = arr_target(c, title)
     if not target:
-        return {"found": False, "note": "It isn't in Sonarr or Radarr yet, so nothing has been searched. "
-                                        "It may not be requested, or the request may still need approval."}
+        return {"found": False, "note": NOT_IN_ARR}
     name, item, r = target
     if name == "sonarr" and season is None:
         seasons = [s for s in item.get("seasons", []) if s.get("seasonNumber", 0) > 0 and s.get("monitored")

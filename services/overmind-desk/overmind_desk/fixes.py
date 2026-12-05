@@ -1,0 +1,335 @@
+"""Stage 3: the fixes. Each one checks its guard, makes one named change
+through Clients, then checks the result and says what it found, so the agent
+can quote a result instead of claiming one.
+
+Refusals are ordinary results ({"done": False, "reason": ...}) for the agent
+to explain; "escalate": True means the design says to pass it on. The two
+that interrupt people or undo something, restart_service and cancel_request,
+are two-step: without confirm=True they only say what they would do.
+
+Nothing here deletes files, removes downloads, grabs a release or changes a
+setting. Limits come from the design note's "What she can do"."""
+import time
+
+from . import svc
+from .http import ServiceError
+from .restarts import RestartLog
+from .services import Clients
+from .tools import NOT_IN_ARR, _queue_entry, _year, arr_series_for, arr_target
+
+LABELS = {"jellyfin": "Jellyfin", "seerr": "Seerr", "sonarr": "Sonarr", "radarr": "Radarr",
+          "prowlarr": "Prowlarr", "bazarr": "Bazarr"}
+
+
+def _label(item: dict) -> str:
+    return f"{item.get('title', '?')} ({item.get('year', '')})".replace(" ()", "")
+
+
+def _limited(what: str, wait: float) -> dict:
+    return {"done": False, "limited": True, "retry_in_minutes": int(wait // 60) + 1,
+            "reason": f"{what} was done recently; it's spaced out to go easy on the server."}
+
+
+def _downloads(c: Clients, name: str, item_id: int) -> list:
+    key = "movieId" if name == "radarr" else "seriesId"
+    out = []
+    for q in c.queue(name):
+        if q.get(key) == item_id:
+            e = _queue_entry(q, "movie" if name == "radarr" else "tv")
+            e.pop("_movie_id"), e.pop("_series_id")
+            out.append(e)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Jellyfin
+
+
+def refresh_library(c: Clients, limiter) -> dict:
+    wait = limiter("library", 900)
+    if wait:
+        return _limited("A library scan", wait)
+    c.jellyfin_refresh_library()
+    return {"done": True, "note": "Jellyfin started scanning the library. New files show up within a few minutes; "
+                                  "a big scan can take longer."}
+
+
+def refresh_metadata(c: Clients, title: str, year: int | None, limiter) -> dict:
+    items = c.jellyfin_search(title, limit=10)
+    exact = [i for i in items if i.get("Name", "").casefold() == title.strip().casefold()] or items
+    if year:
+        exact = [i for i in exact if str(i.get("ProductionYear", "")) == str(year)]
+    names = sorted({f"{i.get('Name')} ({i.get('ProductionYear', '?')})" for i in exact})
+    if not exact:
+        return {"done": False, "reason": "Nothing in Jellyfin by that name" + (f" from {year}" if year else "") + "."}
+    if len(exact) > 1:
+        return {"done": False, "reason": "More than one item in Jellyfin matches; ask which one, and give the year.",
+                "matches": names}
+    item = exact[0]
+    wait = limiter(f"metadata:{item.get('Id')}", 900)
+    if wait:
+        return _limited("A metadata refresh for this item", wait)
+    c.jellyfin_refresh_item(item["Id"])
+    return {"done": True, "refreshed": names[0],
+            "note": "Jellyfin is fetching its details and pictures again; it takes a minute or two. If it's still "
+                    "the wrong title afterwards, it's matched to the wrong thing: escalate that."}
+
+
+# ---------------------------------------------------------------------------
+# Sonarr / Radarr / Bazarr
+
+
+def _await_command(c: Clients, name: str, command_id: int, wait_s: float, sleep) -> str:
+    for attempt in range(max(1, int(wait_s // 3))):
+        if attempt:
+            sleep(3)
+        status = (c.arr_command_status(name, command_id).get("status") or "").lower()
+        if status in ("completed", "failed", "aborted", "cancelled", "orphaned"):
+            return "finished" if status == "completed" else "failed"
+    return "still running"
+
+
+def research(c: Clients, title: str, year: int | None, season: int | None, limiter,
+             wait_s: float = 60, sleep=time.sleep) -> dict:
+    target = arr_target(c, title, year)
+    if not target:
+        return {"done": False, "reason": NOT_IN_ARR}
+    name, item, _ = target
+    label = _label(item)
+    if not item.get("monitored"):
+        return {"done": False, "title": label,
+                "reason": "It isn't being watched for (not monitored), so it won't be searched. If they still want "
+                          "it, they can request it again in Seerr."}
+    if name == "radarr":
+        if item.get("hasFile"):
+            return {"done": False, "title": label, "reason": "The movie is already on the server."}
+        body = {"name": "MoviesSearch", "movieIds": [item["id"]]}
+    else:
+        if season is not None:
+            s = next((x for x in item.get("seasons", []) if x.get("seasonNumber") == season), None)
+            if not s:
+                return {"done": False, "title": label, "reason": f"The show has no season {season}."}
+            if not s.get("monitored"):
+                return {"done": False, "title": label,
+                        "reason": f"Season {season} isn't being fetched (not monitored). Getting it means a new "
+                                  "request in Seerr for that season."}
+            if (s.get("statistics") or {}).get("percentOfEpisodes", 0) >= 100:
+                return {"done": False, "title": label, "reason": f"Every episode of season {season} is on the server."}
+            body = {"name": "SeasonSearch", "seriesId": item["id"], "seasonNumber": season}
+        else:
+            st = item.get("statistics") or {}
+            if st.get("episodeCount", 0) and st.get("episodeFileCount", 0) >= st.get("episodeCount", 0):
+                return {"done": False, "title": label, "reason": "Every wanted episode is on the server."}
+            body = {"name": "SeriesSearch", "seriesId": item["id"]}
+    wait = limiter(f"search:{name}:{item['id']}", 1800)
+    if wait:
+        return _limited("A search for this title", wait)
+    cmd = c.arr_command(name, body)
+    search = _await_command(c, name, cmd.get("id"), wait_s, sleep) if cmd.get("id") else "started"
+    downloading = _downloads(c, name, item["id"])
+    out = {"done": True, "searched": label, "season": season if name == "sonarr" else None,
+           "search": search, "downloading_now": downloading}
+    if search == "finished" and not downloading:
+        out["note"] = ("Nothing acceptable was found. why_nothing_qualifies explains what's out there and why it "
+                       "was turned down.")
+    elif search == "still running":
+        out["note"] = "The search is still going; check the queue in a few minutes."
+    elif search == "failed":
+        out["note"] = "The search itself failed; check indexer_health."
+    return out
+
+
+def subtitle_search(c: Clients, title: str, year: int | None, limiter) -> dict:
+    target = arr_target(c, title, year)
+    if not target:
+        return {"done": False, "reason": NOT_IN_ARR}
+    name, item, _ = target
+    label = _label(item)
+    kind = "movie" if name == "radarr" else "tv"
+    if kind == "movie" and not item.get("hasFile"):
+        return {"done": False, "title": label, "reason": "The movie isn't on the server yet, so there's nothing to "
+                                                         "find subtitles for."}
+    if kind == "tv" and not (item.get("statistics") or {}).get("episodeFileCount"):
+        return {"done": False, "title": label, "reason": "No episodes are on the server yet."}
+    wait = limiter(f"subtitles:{name}:{item['id']}", 1800)
+    if wait:
+        return _limited("A subtitle search for this title", wait)
+    out = {"done": True, "searched": label}
+    try:
+        c.bazarr_search_missing(kind, item["id"])
+    except ServiceError as exc:
+        if "no answer" not in str(exc):
+            raise
+        out["note"] = "Bazarr is still searching (a show can take a while); check again in a few minutes."
+        return out
+    try:
+        missing = c.bazarr_missing(kind, item["id"])
+    except ServiceError:
+        return {**out, "note": "The search ran, but Bazarr didn't say what's still missing."}
+    if kind == "movie":
+        langs = missing[0] if missing else []
+        out["still_missing"] = langs
+        out["note"] = ("Subtitles found; they'll show in Jellyfin shortly (a metadata refresh helps if not)."
+                       if not langs else "No acceptable subtitles found yet for: " + ", ".join(langs)
+                       + ". Bazarr keeps looking on its own schedule.")
+    else:
+        lacking = sum(1 for m in missing if m)
+        out["episodes_still_missing_subtitles"] = lacking
+        out["note"] = ("Every episode on the server has its subtitles now." if not lacking else
+                       f"{lacking} episodes still have no acceptable subtitles; Bazarr keeps looking on its own "
+                       "schedule.")
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Seerr requests
+
+
+def _requested(c: Clients, title: str, year: int | None) -> list:
+    """Seerr matches that have requests: [(search result, its requests)]."""
+    out = []
+    for r in c.seerr_search(title)[:5]:
+        if (year and _year(r) != str(year)) or not r.get("mediaInfo"):
+            continue
+        reqs = (c.seerr_details(r["mediaType"], r["id"]).get("mediaInfo") or {}).get("requests") or []
+        if reqs:
+            out.append((r, reqs))
+    return out
+
+
+def _seerr_label(r: dict) -> str:
+    return f"{r.get('title') or r.get('name') or '?'} ({_year(r)})".replace(" ()", "")
+
+
+def retry_request(c: Clients, title: str, year: int | None, limiter) -> dict:
+    found = _requested(c, title, year)
+    failed = [(r, q) for r, reqs in found for q in reqs if q.get("status") == 4]
+    if not failed:
+        if not found:
+            return {"done": False, "reason": "No request found for that title. Check the name with find_title."}
+        return {"done": False, "reason": "None of the requests for it have failed, so there's nothing to retry. "
+                                         "find_title shows where it is."}
+    if len({r["id"] for r, _ in failed}) > 1:
+        return {"done": False, "reason": "Failed requests for more than one title match; ask which, and give the year.",
+                "matches": sorted({_seerr_label(r) for r, _ in failed})}
+    r = failed[0][0]
+    results = []
+    for _, q in failed:
+        wait = limiter(f"retry:{q['id']}", 3600)
+        if wait:
+            return _limited("A retry of this request", wait)
+        after = c.seerr_retry(q["id"])
+        results.append({1: "waiting for approval", 2: "approved", 3: "declined", 4: "failed again",
+                        5: "completed"}.get(after.get("status"), "unknown"))
+    ok = all(x in ("approved", "completed") for x in results)
+    return {"done": True, "retried": _seerr_label(r), "request_now": results,
+            "note": "It reached the downloader; find_title shows its progress." if ok else
+                    "It failed again: Sonarr/Radarr didn't accept it. Escalate it."}
+
+
+def cancel_request(c: Clients, title: str, year: int | None, confirm: bool) -> dict:
+    found = _requested(c, title, year)
+    if not found:
+        return {"done": False, "reason": "No request found for that title" + (f" from {year}" if year else "")
+                + ". Check the name with find_title."}
+    if len(found) > 1:
+        return {"done": False, "reason": "More than one requested title matches; ask which, and give the year.",
+                "matches": [_seerr_label(r) for r, _ in found]}
+    r, reqs = found[0]
+    label, kind = _seerr_label(r), r["mediaType"]
+    blockers = []
+    if (r.get("mediaInfo") or {}).get("status") in (4, 5):
+        blockers.append("some or all of it is already on the server")
+    name, item = None, None
+    if kind == "movie":
+        item = next((m for m in c.radarr_movies() if m.get("tmdbId") == r.get("id")), None)
+        name = "radarr"
+        if item and item.get("hasFile"):
+            blockers.append("the movie file is on the server")
+    else:
+        item = arr_series_for(c.sonarr_series(), r)
+        name = "sonarr"
+        files = ((item or {}).get("statistics") or {}).get("episodeFileCount", 0)
+        if files:
+            blockers.append(f"{files} episodes are on the server")
+    if item and _downloads(c, name, item["id"]):
+        blockers.append("it's downloading right now")
+    if blockers:
+        return {"done": False, "title": label, "escalate": True,
+                "reason": "Can't cancel it: " + "; ".join(dict.fromkeys(blockers)) + ". Cancelling would mean "
+                          "removing a download or files, which only the admin does. Escalate it."}
+    if not confirm:
+        return {"done": False, "would_cancel": label, "type": "movie" if kind == "movie" else "TV show",
+                "requests": len(reqs),
+                "what_it_does": "Deletes the request in Seerr and stops Sonarr/Radarr looking for it. No files are "
+                                "touched, and it can be requested again in Seerr later.",
+                "next": "Confirm the exact title and year with the person, then call again with confirm=true."}
+    if item:
+        c.arr_set_monitored(name, item["id"], False)
+    for q in reqs:
+        c.seerr_delete_request(q["id"])
+    left = (c.seerr_details(kind, r["id"]).get("mediaInfo") or {}).get("requests") or []
+    still_watched = bool(item) and bool(c.arr_item(name, item["id"]).get("monitored"))
+    out = {"done": not left and not still_watched, "cancelled": label, "requests_deleted": len(reqs),
+           "requests_left": len(left),
+           "downloader": ("still looking for it" if still_watched else "stopped looking for it") if item
+           else "never had it"}
+    out["note"] = ("Cancelled. Say in the channel what you cancelled, without saying who asked for it."
+                   if out["done"] else "Only partly cancelled; escalate it.")
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Restarts
+
+
+def broken(c: Clients, name: str, svc_state) -> str:
+    """'' if the service works, else what's wrong. Only a failing container state or a failing
+    functional check counts; warnings in an Arr's health list don't."""
+    state = svc_state(name)
+    if state != "unknown" and not state.startswith("running"):
+        return f"its container is {state}"
+    if "(unhealthy)" in state:
+        return "its container reports itself unhealthy"
+    check = {"jellyfin": c.jellyfin_health, "seerr": lambda: bool(c.seerr_status().get("version")),
+             "sonarr": lambda: c.arr_ping("sonarr"), "radarr": lambda: c.arr_ping("radarr"),
+             "prowlarr": lambda: c.arr_ping("prowlarr"), "bazarr": c.bazarr_ok}[name]
+    try:
+        return "" if check() else "it answers, but says it isn't working"
+    except ServiceError as exc:
+        return f"it doesn't answer ({exc})"
+
+
+def restart_service(c: Clients, service: str, confirm: bool, restarts: RestartLog, svc_state, restarter,
+                    settle_s: float = 90, sleep=time.sleep) -> dict:
+    name = service.strip().lower()
+    if name not in svc.RESTART_NAMES:
+        return {"done": False, "reason": "Only " + ", ".join(LABELS.values()) + " can be restarted from here. "
+                                         "Anything else is the admin's: escalate it."}
+    label = LABELS[name]
+    why_broken = broken(c, name, svc_state)
+    if not why_broken:
+        return {"done": False, "reason": f"{label} is working, so restarting it isn't allowed. The problem is "
+                                         "somewhere else; keep diagnosing."}
+    refusal = restarts.refusal(name)
+    if refusal:
+        return {"done": False, "reason": refusal, "escalate": True, "broken_because": why_broken}
+    if not confirm:
+        return {"done": False, "would_restart": label, "broken_because": why_broken,
+                "next": f"Say in the channel first that restarting {label} interrupts anyone using it"
+                        + (" (anyone watching stops)" if name == "jellyfin" else "")
+                        + ", then call again with confirm=true."}
+    refusal = restarts.claim(name)
+    if refusal:
+        return {"done": False, "reason": refusal, "escalate": True}
+    restarter(name)   # overmind-svc itself waits up to 2 minutes for running/healthy
+    after = broken(c, name, svc_state)
+    for _ in range(int(settle_s // 5)):   # apps without a health check answer a little after "running"
+        if not after:
+            break
+        sleep(5)
+        after = broken(c, name, svc_state)
+    return {"done": not after, "restarted": label, "working_now": not after,
+            **({"still_wrong": after} if after else {}),
+            "note": f"{label} is working again." if not after else
+                    f"{label} is still broken after the restart. Don't restart it again: escalate it."}

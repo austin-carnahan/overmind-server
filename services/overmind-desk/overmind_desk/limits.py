@@ -1,5 +1,5 @@
-"""Rate limits, in memory (a restart clears them, which is fine for read-only
-tools; Stage 3's restart limits will be persisted)."""
+"""Rate limits, in memory: a desk restart clears them, which is acceptable
+for searches and refreshes. Restart limits are persisted (restarts.py)."""
 import threading
 import time
 

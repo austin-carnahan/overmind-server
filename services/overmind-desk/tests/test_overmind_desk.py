@@ -3,13 +3,15 @@
 client: the tool list, health with a stopped container and the VPN state,
 title lookup across Seerr/Radarr/Jellyfin, queue wording, the release
 explanation and its per-title limit, remote access diagnosis, escalations,
-the hourly cap, redaction, and /healthz.
+the hourly cap, redaction, and /healthz; then each fix, its guard, its limit
+and the check it makes afterwards (FixTest), and the restart rules.
   cd services/overmind-desk && python -m unittest discover -s tests -v"""
 import asyncio
 import json
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -33,7 +35,8 @@ PUBLIC_SEERR = "https://overmind-01.example.ts.net:10000"
 
 ROUTES = {
     "/jellyfin/health": (200, "Healthy"),
-    "/jellyfin/Items": (200, {"Items": [{"Name": "Dune", "ProductionYear": 2021}]}),
+    "/jellyfin/Items": (200, {"Items": [{"Name": "Dune", "ProductionYear": 2021,
+                                         "Id": "a1b2c3d4e5f60718293a4b5c6d7e8f90"}]}),
     "/seerr/api/v1/status": (200, {"version": "3.5.2"}),
     "/seerr/api/v1/search": (200, {"results": [
         {"id": 438631, "mediaType": "movie", "title": "Dune", "releaseDate": "2021-09-15",
@@ -91,8 +94,12 @@ ROUTES = {
 }
 
 
+WRITES = {}   # (method, path) -> (status, body) or fn(query, body) -> (status, body); default (200, {})
+
+
 class Fake(BaseHTTPRequestHandler):
     calls = []
+    writes = []
 
     def log_message(self, *a):
         pass
@@ -113,14 +120,24 @@ class Fake(BaseHTTPRequestHandler):
         self._send(status, body)
 
     def do_POST(self):
-        length = int(self.headers.get("Content-Length") or 0)
-        self.rfile.read(length)
         if self.path.startswith("/transmission"):
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
             if self.headers.get("X-Transmission-Session-Id") != "sid1":
                 return self._send(409, "", {"X-Transmission-Session-Id": "sid1"})
             return self._send(200, {"result": "success", "arguments": {
                 "activeTorrentCount": 2, "pausedTorrentCount": 1, "torrentCount": 3}})
-        self._send(404, {})
+        self._write()
+
+    def _write(self):
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        body = json.loads(raw) if raw else None
+        parts = urlsplit(self.path)
+        Fake.writes.append((self.command, parts.path, parts.query, body))
+        handler = WRITES.get((self.command, parts.path), (200, {}))
+        status, out = handler(parts.query, body) if callable(handler) else handler
+        self._send(status, out)
+
+    do_PUT = do_PATCH = do_DELETE = _write
 
 
 def make_cfg(base: str, state_dir: str, calls_per_hour=200, missing=()) -> Config:
@@ -135,7 +152,7 @@ def make_cfg(base: str, state_dir: str, calls_per_hour=200, missing=()) -> Confi
         calls_per_hour=calls_per_hour, host="127.0.0.1", port=0, timeout_s=5, missing=tuple(missing))
 
 
-class DeskTest(unittest.TestCase):
+class DeskBase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
@@ -169,13 +186,17 @@ class DeskTest(unittest.TestCase):
                 return (await c.call_tool(tool, args or {})).data
         return asyncio.run(go())
 
+
+class DeskTest(DeskBase):
     def test_tool_list_is_fixed(self):
         async def go():
             async with Client(self.app) as c:
                 return sorted(t.name for t in await c.list_tools())
         self.assertEqual(asyncio.run(go()), sorted([
             "service_health", "find_title", "queue_summary", "why_nothing_qualifies", "indexer_health",
-            "storage_level", "remote_access_check", "cleanuparr_recent", "escalate"]))
+            "storage_level", "remote_access_check", "cleanuparr_recent", "escalate",
+            "refresh_library", "refresh_metadata", "research", "subtitle_search", "retry_request",
+            "cancel_request", "restart_service"]))
 
     def test_service_health(self):
         r = self.call("service_health")
@@ -297,6 +318,189 @@ class DeskTest(unittest.TestCase):
             r = http.get("/healthz")
             self.assertEqual(r.status_code, 503)
             self.assertEqual(r.json()["missing"], ["JELLYFIN_KEY"])
+
+
+class FixTest(DeskBase):
+    """Each fix against the fake services. Routes changed by a test are restored by setUp/tearDown."""
+
+    def setUp(self):
+        self.saved = dict(ROUTES)
+        Fake.writes.clear()
+        WRITES.clear()
+        self.restarted = []
+        super().setUp()
+
+    def tearDown(self):
+        ROUTES.clear()
+        ROUTES.update(self.saved)
+        WRITES.clear()
+        super().tearDown()
+
+    def build(self, **kw):
+        def probe(url, path):
+            raise ServiceError("unused")
+
+        def restarter(name):
+            self.restarted.append(name)
+            self.states[name] = "running"
+            return True, f"restart {name}: ok"
+        return create_app(make_cfg(self.base, self.tmp.name, **kw), probe=probe, restarter=restarter,
+                          svc_state=lambda name: self.states.get(name, "running"), sleep=lambda s: None)
+
+    def writes(self, method=None):
+        return [w for w in Fake.writes if method in (None, w[0])]
+
+    def test_refresh_library_and_limit(self):
+        self.assertTrue(self.call("refresh_library")["done"])
+        self.assertEqual([(m, p) for m, p, _, _ in self.writes()], [("POST", "/jellyfin/Library/Refresh")])
+        again = self.call("refresh_library")
+        self.assertTrue(again["limited"])
+        self.assertEqual(len(self.writes()), 1)
+
+    def test_refresh_metadata(self):
+        r = self.call("refresh_metadata", {"title": "Dune"})
+        self.assertEqual(r["refreshed"], "Dune (2021)")
+        (m, p, q, _), = self.writes()
+        self.assertEqual(p, "/jellyfin/Items/a1b2c3d4e5f60718293a4b5c6d7e8f90/Refresh")
+        self.assertIn("metadataRefreshMode=FullRefresh", q)
+        self.assertIn("replaceAllImages=true", q)
+        self.assertNotIn("a1b2c3d4", json.dumps(r))
+
+    def test_refresh_metadata_asks_which(self):
+        ROUTES["/jellyfin/Items"] = (200, {"Items": [{"Name": "Dune", "ProductionYear": 2021, "Id": "x1"},
+                                                     {"Name": "Dune", "ProductionYear": 1984, "Id": "x2"}]})
+        r = self.call("refresh_metadata", {"title": "Dune"})
+        self.assertFalse(r["done"])
+        self.assertEqual(r["matches"], ["Dune (1984)", "Dune (2021)"])
+        self.assertEqual(self.writes(), [])
+        r = self.call("refresh_metadata", {"title": "Dune", "year": 1984})
+        self.assertEqual(self.writes()[0][1], "/jellyfin/Items/x2/Refresh")
+
+    def test_research_movie(self):
+        WRITES[("POST", "/radarr/api/v3/command")] = (201, {"id": 123, "status": "queued"})
+        ROUTES["/radarr/api/v3/command/123"] = (200, {"id": 123, "status": "completed"})
+        r = self.call("research", {"title": "dune"})
+        self.assertTrue(r["done"])
+        self.assertEqual(r["search"], "finished")
+        self.assertEqual(r["downloading_now"][0]["what"], "Dune (2021)")    # the queue is checked afterwards
+        (m, p, _, body), = self.writes()
+        self.assertEqual((m, p, body), ("POST", "/radarr/api/v3/command", {"name": "MoviesSearch", "movieIds": [10]}))
+        self.assertTrue(self.call("research", {"title": "dune"})["limited"])
+
+    def test_research_show_season_guards(self):
+        ROUTES["/seerr/api/v1/search"] = (200, {"results": [self.saved["/seerr/api/v1/search"][1]["results"][2]]})
+        WRITES[("POST", "/sonarr/api/v3/command")] = (201, {"id": 5})
+        ROUTES["/sonarr/api/v3/command/5"] = (200, {"status": "completed"})
+        self.assertIn("Every episode of season 1", self.call("research", {"title": "twin peaks", "season": 1})["reason"])
+        self.assertIn("not monitored", self.call("research", {"title": "twin peaks", "season": 0})["reason"])
+        r = self.call("research", {"title": "twin peaks", "season": 2})
+        self.assertEqual(r["downloading_now"], [])
+        self.assertIn("why_nothing_qualifies", r["note"])
+        self.assertEqual(self.writes()[0][3], {"name": "SeasonSearch", "seriesId": 7, "seasonNumber": 2})
+
+    def test_research_refuses_unmonitored(self):
+        ROUTES["/radarr/api/v3/movie"] = (200, [{**self.saved["/radarr/api/v3/movie"][1][0], "monitored": False}])
+        r = self.call("research", {"title": "dune"})
+        self.assertIn("not monitored", r["reason"])
+        self.assertEqual(self.writes(), [])
+
+    def test_subtitle_search(self):
+        self.assertIn("isn't on the server", self.call("subtitle_search", {"title": "dune"})["reason"])
+        ROUTES["/seerr/api/v1/search"] = (200, {"results": [self.saved["/seerr/api/v1/search"][1]["results"][2]]})
+        ROUTES["/bazarr/api/episodes"] = (200, {"data": [{"missing_subtitles": []},
+                                                         {"missing_subtitles": [{"name": "English", "code2": "en"}]}]})
+        r = self.call("subtitle_search", {"title": "twin peaks"})
+        self.assertEqual(r["episodes_still_missing_subtitles"], 1)
+        (m, p, q, _), = self.writes()
+        self.assertEqual((m, p, q), ("PATCH", "/bazarr/api/series", "seriesid=7&action=search-missing"))
+
+    def test_retry_request(self):
+        self.assertIn("nothing to retry", self.call("retry_request", {"title": "dune"})["reason"])
+        ROUTES["/seerr/api/v1/movie/438631"] = (200, {"mediaInfo": {"status": 2, "requests": [{"id": 55, "status": 4}]}})
+        WRITES[("POST", "/seerr/api/v1/request/55/retry")] = (200, {"id": 55, "status": 2})
+        r = self.call("retry_request", {"title": "dune", "year": 2021})
+        self.assertEqual(r["request_now"], ["approved"])
+        self.assertTrue(self.call("retry_request", {"title": "dune"})["limited"])
+        self.assertEqual(len(self.writes()), 1)
+
+    def test_cancel_refused_while_downloading_or_on_server(self):
+        r = self.call("cancel_request", {"title": "dune", "year": 2021, "confirm": True})
+        self.assertFalse(r["done"])
+        self.assertTrue(r["escalate"])
+        self.assertIn("downloading right now", r["reason"])
+        r = self.call("cancel_request", {"title": "twin peaks", "year": 1990, "confirm": True})
+        self.assertIn("on the server", r["reason"])
+        self.assertEqual(self.writes(), [])
+
+    def test_cancel_two_step(self):
+        ROUTES["/radarr/api/v3/queue"] = (200, {"records": []})
+        ROUTES["/seerr/api/v1/movie/438631"] = (200, {"mediaInfo": {"status": 3, "requests": [{"id": 77, "status": 2}]}})
+        ROUTES["/radarr/api/v3/movie/10"] = (200, {"id": 10, "monitored": True})
+        preview = self.call("cancel_request", {"title": "dune", "year": 2021})
+        self.assertEqual(preview["would_cancel"], "Dune (2021)")
+        self.assertEqual(self.writes(), [])
+
+        def unmonitor(q, body):
+            ROUTES["/radarr/api/v3/movie/10"] = (200, {"id": 10, "monitored": body["monitored"]})
+            return 202, []
+
+        def delete(q, body):
+            ROUTES["/seerr/api/v1/movie/438631"] = (200, {"mediaInfo": {"status": 1, "requests": []}})
+            return 204, ""
+        WRITES[("PUT", "/radarr/api/v3/movie/editor")] = unmonitor
+        WRITES[("DELETE", "/seerr/api/v1/request/77")] = delete
+        r = self.call("cancel_request", {"title": "dune", "year": 2021, "confirm": True})
+        self.assertTrue(r["done"])
+        self.assertEqual(r["downloader"], "stopped looking for it")
+        self.assertEqual(r["requests_left"], 0)
+        self.assertEqual([(m, p, b) for m, p, _, b in self.writes()],
+                         [("PUT", "/radarr/api/v3/movie/editor", {"movieIds": [10], "monitored": False}),
+                          ("DELETE", "/seerr/api/v1/request/77", None)])
+        self.assertFalse(any("/file" in p for _, p, _, _ in self.writes()))
+
+    def test_restart_rules(self):
+        r = self.call("restart_service", {"service": "jellyfin", "confirm": True})
+        self.assertIn("is working", r["reason"])                       # healthy: refused
+        self.assertIn("Only", self.call("restart_service", {"service": "gluetun", "confirm": True})["reason"])
+        preview = self.call("restart_service", {"service": "bazarr"})    # setUp: bazarr exited
+        self.assertEqual(preview["would_restart"], "Bazarr")
+        self.assertEqual(self.restarted, [])
+        r = self.call("restart_service", {"service": "bazarr", "confirm": True})
+        self.assertTrue(r["working_now"])
+        self.assertEqual(self.restarted, ["bazarr"])
+        self.states["bazarr"] = "exited"                                 # broken again the same day
+        r = self.call("restart_service", {"service": "bazarr", "confirm": True})
+        self.assertTrue(r["escalate"])
+        self.assertEqual(self.restarted, ["bazarr"])
+        # persisted: a new desk process keeps the history
+        self.assertTrue(self.call("restart_service", {"service": "bazarr", "confirm": True}, app=self.build())["escalate"])
+
+    def test_restart_still_broken(self):
+        ROUTES["/prowlarr/ping"] = (500, {})
+        r = self.call("restart_service", {"service": "prowlarr", "confirm": True})
+        self.assertEqual(self.restarted, ["prowlarr"])
+        self.assertFalse(r["working_now"])
+        self.assertIn("escalate", r["note"])
+
+
+class RestartLogTest(unittest.TestCase):
+    def test_limits(self):
+        from overmind_desk.restarts import RestartLog
+        now = [time.mktime((2026, 12, 5, 9, 0, 0, 0, 0, -1))]
+        with tempfile.TemporaryDirectory() as d:
+            log = RestartLog(d, clock=lambda: now[0])
+            self.assertEqual(log.claim("jellyfin"), "")
+            self.assertIn("already restarted today", log.claim("jellyfin"))
+            now[0] += 600
+            self.assertEqual(log.claim("seerr"), "")
+            self.assertIn("daily limit", log.claim("radarr"))
+            now[0] = time.mktime((2026, 12, 6, 0, 30, 0, 0, 0, -1))      # next day
+            self.assertEqual(log.claim("radarr"), "")
+            now[0] = time.mktime((2026, 12, 5, 23, 50, 0, 0, 0, -1))     # an hour rule across midnight
+            log2 = RestartLog(d + "/b", clock=lambda: now[0])
+            log2.claim("sonarr")
+            now[0] += 1200
+            self.assertIn("less than an hour", log2.claim("sonarr"))
 
 
 class FillEnvTest(unittest.TestCase):

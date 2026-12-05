@@ -2,7 +2,8 @@
 
 Every tool call is counted against an hourly cap, logged to the journal, and
 its result redacted (no keys, addresses, internal host names, links or paths)
-before the agent sees it. Stage 2: read-only tools and escalation only.
+before the agent sees it. Diagnosis (tools.py), fixes (fixes.py) and
+escalation.
 
 Environment: see config.py and env.example. Runs on 127.0.0.1:8003."""
 import json
@@ -15,13 +16,14 @@ from fastmcp.exceptions import ToolError
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from . import tools
+from . import fixes, svc, tools
 from .config import Config
 from .escalations import Escalations
 from .http import ServiceError
 from .limits import Limits
 from .redact import Redactor
 from .remote import probe_public
+from .restarts import RestartLog
 from .services import Clients
 
 log = logging.getLogger("overmind-desk")
@@ -29,15 +31,21 @@ log = logging.getLogger("overmind-desk")
 INSTRUCTIONS = """Tools for helping friends and family with the Overmind media server (Jellyfin for
 watching, Seerr for requesting, Sonarr/Radarr/Prowlarr/Transmission for downloading, Bazarr for
 subtitles, Cleanuparr for clearing bad downloads). Diagnose with these tools before answering. Never
-claim something is fixed unless a tool confirmed it. When a problem needs the admin, use escalate."""
+claim something is fixed unless a tool confirmed it. When a problem needs the admin, use escalate.
+A result with "done": false is a refusal or a question to put to the person; "escalate": true means
+pass it on. restart_service and cancel_request only describe what they would do until called again
+with confirm=true."""
 
 
 def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=None, svc_state=None,
-               clock=time.monotonic) -> FastMCP:
+               clock=time.monotonic, restarter=None, wall_clock=time.time, sleep=time.sleep) -> FastMCP:
     cfg = cfg or Config.from_env()
     clients = clients or Clients(cfg)
     probe = probe or probe_public
+    svc_state = svc_state or (lambda name: svc.container_state(cfg.svc, name))
+    restarter = restarter or (lambda name: svc.restart(cfg.svc, name))
     limits = Limits(cfg.calls_per_hour, clock)
+    restarts = RestartLog(cfg.state_dir, wall_clock)
     escalations = Escalations(cfg.state_dir)
     redact = Redactor([cfg.jellyfin_public_url, cfg.seerr_public_url])
     mcp = FastMCP("overmind-desk", instructions=INSTRUCTIONS)
@@ -116,6 +124,64 @@ def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=
         """Cleanuparr's recent actions (fake or stuck downloads it blocked, removed or re-searched),
         newest first, and how many downloads currently have strikes against them."""
         return run("cleanuparr_recent", {"limit": limit}, lambda: tools.cleanuparr_recent(clients, limit))
+
+    # --- Fixes -----------------------------------------------------------
+
+    @mcp.tool
+    def refresh_library() -> dict:
+        """Ask Jellyfin to scan its library, for "it downloaded but isn't in Jellyfin". At most once
+        every 15 minutes."""
+        return run("refresh_library", {}, lambda: fixes.refresh_library(clients, limits.once_per))
+
+    @mcp.tool
+    def refresh_metadata(title: str, year: int | None = None) -> dict:
+        """Re-fetch one Jellyfin item's details and pictures, for a wrong or missing poster or episode
+        info. Give the year if there could be more than one. It doesn't rematch an item to a different
+        title; escalate that."""
+        return run("refresh_metadata", {"title": title, "year": year},
+                   lambda: fixes.refresh_metadata(clients, title[:200], year, limits.once_per))
+
+    @mcp.tool
+    def research(title: str, year: int | None = None, season: int | None = None) -> dict:
+        """Search the indexers again for a requested movie or show that's missing, and grab an acceptable
+        copy if one turns up. For a show, give a season to search just that season. Reports whether
+        anything is downloading afterwards. Once per title per 30 minutes."""
+        return run("research", {"title": title, "year": year, "season": season},
+                   lambda: fixes.research(clients, title[:200], year, season, limits.once_per, sleep=sleep))
+
+    @mcp.tool
+    def subtitle_search(title: str, year: int | None = None) -> dict:
+        """Search for missing subtitles for a movie, or for every episode of a show that's on the server,
+        and say what's still missing afterwards. Once per title per 30 minutes."""
+        return run("subtitle_search", {"title": title, "year": year},
+                   lambda: fixes.subtitle_search(clients, title[:200], year, limits.once_per))
+
+    @mcp.tool
+    def retry_request(title: str, year: int | None = None) -> dict:
+        """Re-send a Seerr request that failed to reach Sonarr/Radarr (find_title shows a request as
+        "failed"). Once per request per hour."""
+        return run("retry_request", {"title": title, "year": year},
+                   lambda: fixes.retry_request(clients, title[:200], year, limits.once_per))
+
+    @mcp.tool
+    def cancel_request(title: str, year: int | None = None, confirm: bool = False) -> dict:
+        """Cancel a request: deletes it in Seerr and stops Sonarr/Radarr looking for it, touching no files.
+        Refused if any of it is downloading or already on the server. First call without confirm to see
+        exactly what would be cancelled; confirm the title and year with the person; then call again with
+        confirm=true. The person can request it again in Seerr themselves."""
+        return run("cancel_request", {"title": title, "year": year, "confirm": confirm},
+                   lambda: fixes.cancel_request(clients, title[:200], year, confirm))
+
+    @mcp.tool
+    def restart_service(service: str, confirm: bool = False) -> dict:
+        """Restart Jellyfin, Seerr, Sonarr, Radarr, Prowlarr or Bazarr, only when it's actually broken
+        (service_health says stopped or not answering). At most once per service per hour and twice a
+        day; a service that breaks again the same day is escalated instead. First call without confirm;
+        tell the channel it will interrupt anyone using it; then call again with confirm=true. Takes up to
+        a few minutes and reports whether it works afterwards."""
+        return run("restart_service", {"service": service, "confirm": confirm},
+                   lambda: fixes.restart_service(clients, service[:40], confirm, restarts, svc_state, restarter,
+                                                 sleep=sleep))
 
     @mcp.tool
     def escalate(symptom: str, findings: str, suggestion: str = "", asked_by: str = "") -> dict:

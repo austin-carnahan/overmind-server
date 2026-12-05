@@ -1,6 +1,6 @@
-"""Thin read-only clients for the services the desk looks at. Each returns
-plain Python data; wording for people happens in tools.py, and redaction in
-server.py. Nothing here changes a service (fixes arrive in Stage 3)."""
+"""Thin clients for the services the desk looks at. Each returns plain
+Python data; wording for people happens in tools.py and fixes.py, and
+redaction in server.py. The writes (Stage 3) are grouped at the end."""
 import base64
 import urllib.parse
 
@@ -27,9 +27,9 @@ class Clients:
         status, _, _ = request(f"{self.cfg.jellyfin.url}/health", timeout=self.t)
         return status == 200
 
-    def jellyfin_search(self, title: str) -> list:
+    def jellyfin_search(self, title: str, limit: int = 5) -> list:
         q = urllib.parse.urlencode({"searchTerm": title, "IncludeItemTypes": "Movie,Series",
-                                    "Recursive": "true", "Limit": "5", "Fields": "ProductionYear"})
+                                    "Recursive": "true", "Limit": str(int(limit)), "Fields": "ProductionYear"})
         data = get_json(f"{self.cfg.jellyfin.url}/Items?{q}", headers=self._jf_headers(), timeout=self.t) or {}
         return data.get("Items", [])
 
@@ -72,6 +72,9 @@ class Clients:
     def sonarr_series(self) -> list:
         return self._arr("sonarr", "/series") or []
 
+    def arr_item(self, name: str, item_id: int) -> dict:
+        return self._arr(name, f"/movie/{int(item_id)}" if name == "radarr" else f"/series/{int(item_id)}") or {}
+
     def queue(self, name: str) -> list:
         extra = "&includeMovie=true" if name == "radarr" else "&includeSeries=true&includeEpisode=true"
         data = self._arr(name, f"/queue?pageSize=100{extra}") or {}
@@ -104,6 +107,14 @@ class Clients:
         return get_json(f"{self.cfg.bazarr.url}/api/badges",
                         headers={"X-API-KEY": self.cfg.bazarr.key}, timeout=self.t) or {}
 
+    def bazarr_missing(self, kind: str, arr_id: int) -> list:
+        """Missing subtitle languages: one list for a movie, one per episode for a show."""
+        path = f"movies?radarrid[]={int(arr_id)}" if kind == "movie" else f"episodes?seriesid[]={int(arr_id)}"
+        data = get_json(f"{self.cfg.bazarr.url}/api/{path}", headers={"X-API-KEY": self.cfg.bazarr.key},
+                        timeout=self.t) or {}
+        return [[m.get("name") or m.get("code2") or "?" for m in (row.get("missing_subtitles") or [])]
+                for row in data.get("data") or []]
+
     # --- Transmission (through gluetun) ---------------------------------
     def transmission(self, method: str, arguments: dict | None = None) -> dict:
         auth = base64.b64encode(f"{self.cfg.transmission_user}:{self.cfg.transmission_pass}".encode()).decode()
@@ -119,6 +130,62 @@ class Clients:
                 raise ServiceError(f"HTTP {status}")
             return data.get("arguments", {})
         raise ServiceError("session handshake failed")
+
+    # --- Writes (Stage 3). Each one is a single, named change; nothing here
+    #     deletes files, removes downloads or changes settings. -----------
+    def _write(self, url: str, headers: dict, method: str, body=None) -> int:
+        status, _, _ = request(url, headers=headers, method=method, body=body, timeout=self.t)
+        if not 200 <= status < 300:
+            raise ServiceError(f"HTTP {status}")
+        return status
+
+    def jellyfin_refresh_library(self):
+        self._write(f"{self.cfg.jellyfin.url}/Library/Refresh", self._jf_headers(), "POST", b"")
+
+    def jellyfin_refresh_item(self, item_id: str):
+        q = urllib.parse.urlencode({"metadataRefreshMode": "FullRefresh", "imageRefreshMode": "FullRefresh",
+                                    "replaceAllMetadata": "false", "replaceAllImages": "true"})
+        self._write(f"{self.cfg.jellyfin.url}/Items/{urllib.parse.quote(item_id)}/Refresh?{q}",
+                    self._jf_headers(), "POST", b"")
+
+    def arr_command(self, name: str, body: dict) -> dict:
+        svc = getattr(self.cfg, name)
+        status, data, _ = request(f"{svc.url}/api/v3/command", headers={"X-Api-Key": svc.key}, method="POST",
+                                  body=body, timeout=self.t)
+        if not 200 <= status < 300 or not isinstance(data, dict):
+            raise ServiceError(f"HTTP {status}")
+        return data
+
+    def arr_command_status(self, name: str, command_id: int) -> dict:
+        return self._arr(name, f"/command/{int(command_id)}") or {}
+
+    def arr_set_monitored(self, name: str, item_id: int, monitored: bool):
+        svc = getattr(self.cfg, name)
+        path, key = ("/movie/editor", "movieIds") if name == "radarr" else ("/series/editor", "seriesIds")
+        self._write(f"{svc.url}/api/v3{path}", {"X-Api-Key": svc.key}, "PUT",
+                    {key: [int(item_id)], "monitored": bool(monitored)})
+
+    def bazarr_search_missing(self, kind: str, arr_id: int):
+        """Bazarr searches the providers before it answers, so this can take a while."""
+        path, param = ("movies", "radarrid") if kind == "movie" else ("series", "seriesid")
+        status, _, _ = request(f"{self.cfg.bazarr.url}/api/{path}?{param}={int(arr_id)}&action=search-missing",
+                               headers={"X-API-KEY": self.cfg.bazarr.key}, method="PATCH",
+                               timeout=max(self.t, 120))
+        if not 200 <= status < 300:
+            raise ServiceError(f"HTTP {status}")
+
+    def seerr_retry(self, request_id: int) -> dict:
+        status, data, _ = request(f"{self.cfg.seerr.url}/api/v1/request/{int(request_id)}/retry",
+                                  headers={"X-Api-Key": self.cfg.seerr.key}, method="POST", body=b"",
+                                  timeout=self.t)
+        if not 200 <= status < 300:
+            raise ServiceError(f"HTTP {status}")
+        return data if isinstance(data, dict) else {}
+
+    def seerr_delete_request(self, request_id: int):
+        # DELETE /request/{id} only. Never /media/{id}/file, which deletes files.
+        self._write(f"{self.cfg.seerr.url}/api/v1/request/{int(request_id)}",
+                    {"X-Api-Key": self.cfg.seerr.key}, "DELETE")
 
     # --- Cleanuparr -----------------------------------------------------
     def cleanuparr_health(self) -> bool:

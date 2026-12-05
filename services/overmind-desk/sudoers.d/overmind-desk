@@ -1,6 +1,8 @@
-# overmind-desk may read the state of exactly these containers through the
-# root-owned overmind-svc. Status only: restarts arrive in Stage 3, for six of
-# them. Must match STATUS_NAMES in overmind_desk/svc.py. Installed by
+# overmind-desk may, through the root-owned overmind-svc, read the state of
+# exactly these eight containers and restart exactly six of them (never
+# gluetun or Transmission: restarting gluetun touches the VPN boundary).
+# Must match STATUS_NAMES and RESTART_NAMES in overmind_desk/svc.py; the
+# restart limits (hourly, daily) live in the desk's code. Installed by
 # install-overmind-desk.
 Cmnd_Alias OVERMIND_DESK_STATUS = \
     /usr/local/sbin/overmind-svc status jellyfin, \
@@ -11,4 +13,11 @@ Cmnd_Alias OVERMIND_DESK_STATUS = \
     /usr/local/sbin/overmind-svc status bazarr, \
     /usr/local/sbin/overmind-svc status gluetun, \
     /usr/local/sbin/overmind-svc status transmission
-overmind-desk ALL=(root) NOPASSWD: OVERMIND_DESK_STATUS
+Cmnd_Alias OVERMIND_DESK_RESTART = \
+    /usr/local/sbin/overmind-svc restart jellyfin, \
+    /usr/local/sbin/overmind-svc restart seerr, \
+    /usr/local/sbin/overmind-svc restart sonarr, \
+    /usr/local/sbin/overmind-svc restart radarr, \
+    /usr/local/sbin/overmind-svc restart prowlarr, \
+    /usr/local/sbin/overmind-svc restart bazarr
+overmind-desk ALL=(root) NOPASSWD: OVERMIND_DESK_STATUS, OVERMIND_DESK_RESTART
