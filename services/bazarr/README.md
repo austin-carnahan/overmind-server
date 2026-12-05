@@ -31,3 +31,15 @@ download a duplicate external one. The related "Ignore Embedded PGS
 Subtitles" option treats image-based PGS tracks as not counting, so Bazarr
 fetches a real text-based SRT instead — worth enabling if you want
 syncable/editable subtitles rather than just any subtitles.
+
+## Upgrading subtitles
+
+Settings → Subtitles → Upgrading Subtitles: upgrade previously downloaded
+subtitles **on**, window **30 days** (raised from the default 7 on
+2026-12-05), checked every 12 h (Settings → Scheduler). New releases often get
+only poorly matched subtitles at first (You Can See Everything and The Odyssey
+scored 73–74 %), and better-matched ones can take more than a week to
+appear. Minimum scores: 90 % for episodes, 70 % for movies.
+
+If those low-scoring subtitles are still off in timing once the window has
+passed, they're the first test cases for audio-based re-sync (see above).
