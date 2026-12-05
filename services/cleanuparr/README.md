@@ -1,0 +1,80 @@
+# Cleanuparr
+
+**Status:** PARTIAL — see [status legend](../../design-notes/README.md#status-legend);
+deployed 2026-12-05 for a **dry run**. Nothing is removed until Dry Run is
+switched off deliberately after reviewing its log.
+
+## Why
+
+Fake releases (`.exe`, `.zipx`, `.7z`, `.lnk` posing as video) whose import
+Sonarr/Radarr block sat in the Arr queue indefinitely: Transmission's seeding
+limits stop them but never delete them, and Remove Completed/Remove Failed
+only act on imported or failed downloads. By 2026-12-05 about 70 GB of
+leftovers (five fakes, abandoned partials, duplicate copies) had piled up in
+`/mnt/downloads`; that was cleaned up by hand the same day.
+
+Chosen over a custom script and over decluttarr (2026-12-05):
+
+- **Malware Blocker** marks blocked file types as unwanted in Transmission
+  before they download; if every file is blocked it removes the torrent,
+  blocklists the release and searches again. A custom script could only act
+  after the fake finished downloading.
+- **Failed imports** (strike system, our own message patterns), **stalled
+  and slow** downloads, and **orphaned files** (moved aside, not deleted).
+- decluttarr doesn't support Transmission (qBittorrent/SABnzbd only), its
+  failed-import job doesn't blocklist, and it has no orphan cleanup.
+- Risks accepted: mostly one maintainer and fast-moving (a 2.11.2 release
+  broke Transmission connections, fixed in 2.11.3), so the image is pinned by
+  digest and capped at 512 MB / 1 CPU.
+
+## Ownership boundaries
+
+- **Seeding cleanup stays with Transmission** (ratio 1.25 / 24 h idle) and the
+  Arr apps' Remove Completed. Leave Cleanuparr's Download Cleaner *seeding
+  rules* off, so two things never decide when a torrent is done.
+- `/downloads` is mounted **read-only** for the dry run. The orphaned-files
+  job moves files, so it needs `/mnt/downloads:/downloads` read-write; flip
+  the mount only when that job goes live, and give it an orphan folder
+  inside `/downloads` (e.g. `/downloads/orphaned`) with purge off at first.
+- Transmission is reached the same way the Arr apps reach it:
+  `http://gluetun:9091`, with the login from `services/transmission/.env`.
+
+## First-time setup (in the WebUI)
+
+Open `http://overmind-01:11011` over Tailscale and create the admin account
+on first visit (Cleanuparr has its own login; nothing is stored here).
+
+1. **Settings → General → Dry Run: on.** Do this before connecting anything.
+2. **Arr apps:** Sonarr `http://sonarr:8989`, Radarr `http://radarr:7878`,
+   each with its API key (Settings → General in that app).
+3. **Download client:** Transmission, `http://gluetun:9091`, username and
+   password from `services/transmission/.env`. Run its Test.
+4. **Malware Blocker:** on for Sonarr and Radarr with the project's hosted
+   blocklist; "Delete if all files blocked".
+5. **Queue Cleaner → Failed imports:** max strikes 3, include patterns
+   `executable`, `dangerous`, `No files found are eligible for import`,
+   `Invalid video file`. **Stalled:** max strikes 3.
+6. **Download Cleaner:** orphaned files only (scan `/downloads/complete`,
+   min age 24 h). Seeding rules off.
+
+Then watch **Events/Logs** for a week of real downloads: every "would
+remove" entry should be something we'd actually want removed.
+
+## Going live (after the dry-run review)
+
+1. Turn Dry Run off.
+2. Change the mount to `/mnt/downloads:/downloads` (read-write) and
+   `docker compose -f /opt/overmind/services/compose.yaml up -d cleanuparr`.
+
+## Verify
+
+- `docker ps` shows `cleanuparr` healthy;
+  `docker stats --no-stream cleanuparr` stays well under the 512 MB cap.
+- The WebUI's download-client and Arr tests pass.
+
+## Rollback
+
+`docker compose -f /opt/overmind/services/compose.yaml stop cleanuparr`,
+then remove its `include` line from [../compose.yaml](../compose.yaml).
+Config lives in `/var/lib/overmind/cleanuparr/config`; delete it to start over.
+Nothing else depends on Cleanuparr.

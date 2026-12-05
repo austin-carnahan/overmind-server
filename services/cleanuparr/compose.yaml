@@ -1,0 +1,34 @@
+services:
+  cleanuparr:
+    # Pinned 2026-12-05: v2.11.3 (2026-11-29), multi-arch manifest list
+    # (arm64 + amd64 confirmed). Minor versions are breaking per upstream's
+    # versioning policy: back up /config before moving to 2.12+.
+    image: ghcr.io/cleanuparr/cleanuparr:2.11.3@sha256:cdfeff21366be8a1018b90af9e98467f555ace2b738a5a50961546bdf673c1f5
+    container_name: cleanuparr
+    environment:
+      PORT: "11011"
+      BASE_PATH: ""
+      PUID: "1000"
+      PGID: "1000"
+      UMASK: "022"
+      TZ: "Etc/UTC"
+    ports:
+      - "11011:11011" # WebUI, reachable only over Tailscale (no router port-forward)
+    volumes:
+      # Config, SQLite database and logs.
+      - /var/lib/overmind/cleanuparr/config:/config
+      # Same path Transmission uses (/downloads), so torrent save paths match
+      # without path mapping. Read-only for the dry run; the orphaned-files
+      # job needs read-write to move orphans aside -- flip it only when that
+      # job goes live (see README.md).
+      - /mnt/downloads:/downloads:ro
+    # The Pi is shared with everything else; cap a .NET service so a bad
+    # release can't starve it.
+    mem_limit: 512m
+    cpus: 1.0
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11011/health"]
+      interval: 60s
+      timeout: 10s
+      retries: 3

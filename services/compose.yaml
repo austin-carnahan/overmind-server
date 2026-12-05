@@ -16,6 +16,9 @@ include:
   - path: radarr/compose.yaml
   - path: sonarr/compose.yaml
   - path: bazarr/compose.yaml
+  # Download-queue cleanup: malware blocker, failed/stalled imports,
+  # orphaned files. Deployed 2026-12-05 in dry-run mode.
+  - path: cleanuparr/compose.yaml
   # ROM pipeline v2 (design brief: overmind_rom_emulator_design_brief.md)
   - path: romarr/compose.yaml
   - path: file-sharing/compose.yaml
