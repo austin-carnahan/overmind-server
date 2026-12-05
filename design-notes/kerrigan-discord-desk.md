@@ -151,6 +151,7 @@ Common cases she should handle well:
 | Subtitle search | Start a Bazarr search for a movie or a show's episodes, only if Bazarr lists subtitles as missing. Once per title per 30 minutes |
 | Refresh one item's metadata | Refresh metadata and images for one Jellyfin item, at most once per item per 15 minutes. Rematching it to a different title is escalated |
 | Promote an Early Release movie | Move a monitored movie from Early Release (cam copies only) to Default, then search. Only once a digital or disc release date has passed, or when the person says a proper copy is out and the search results show one (a 1080p copy Default allows, under its size limit, with seeders). Once per movie per 30 minutes, shared with re-search. Never the other way ([below](#early-release-promotion)) |
+| Propose a download | A specific copy our indexers turned down or that she found on the web, for a requested title; the admin approves on the server ([below](#download-proposals-what-the-pipeline-missed)). No 4K or Remux; one pending per title |
 | Retry a failed request | Re-send a Seerr request that failed to reach Sonarr/Radarr. Once per request per hour |
 | Cancel a request | Only when nothing from it is downloading or downloaded ([details](#cancelling-a-request)) |
 | Restart a service | Jellyfin, Seerr, Bazarr, Sonarr, Radarr or Prowlarr, under the [restart rules](#restarts) |
@@ -212,6 +213,43 @@ TMDb has no date, or the movie missed the daily run.
   relabelled cams, which is why the profile exists, so the evidence is
   checked rather than taken on someone's word. A wrongly promoted movie can
   be moved back in Radarr.
+
+### Download proposals: what the pipeline missed
+
+Added 2026-12-05. For a requested title that's stuck because our indexers
+have nothing acceptable, or nothing at all, she can find a specific copy and
+ask the admin to approve it:
+
+- **Where she looks:** the copies our own indexers found but the rules turned
+  down (`why_nothing_qualifies` lists them; no 4K or Remux), then the web,
+  with `web_search` (Brave) and `web_fetch`. Fetch blocks private and
+  internal addresses and re-checks redirects, so a page can't point her at
+  the server's own services. She has no full browser: it's heavy on the Pi,
+  and torrent sites are full of ads and scripts. Add it only if fetch keeps
+  being blocked.
+- **The proposal** (`propose_download`): the title (it must already be
+  requested and in Sonarr/Radarr, so the Arr can import it), the source, the
+  exact release name, and for a web copy the magnet and the page, plus size,
+  seeders, quality, why the normal search missed it, her notes, and who
+  asked. Stored in `/var/lib/overmind/desk/proposals.jsonl`. One pending per
+  title, at most 20 pending.
+- **Notification:** she mentions the admin in the channel. The admin's
+  Discord ID is written into her workspace at install, not kept in git.
+- **Approval is on the server, never in Discord:** `overmind-desk proposals`,
+  then `overmind-desk approve <id>` (asks for the operator's sudo password)
+  or `decline <id> "reason"`. Approving uses the normal pipeline:
+  - a copy from our indexers: the Arr grabs it, as its own "download
+    anyway" button does;
+  - a web magnet: pushed to the Arr, which grabs it if its rules accept it.
+    If they don't, `--force` adds it to Transmission under the Arr's own
+    label, so the Arr still tracks and imports it (or lists it for a manual
+    import if it can't match the name).
+
+  Either way it downloads behind the VPN, and Cleanuparr and the Arr's
+  import checks (executables, samples, archives) apply as for any download.
+  The MCP tools never add torrents; only the approval command does.
+- She tells the person it's waiting; `proposal_status` gives the outcome,
+  including the admin's reason for a decline.
 
 ### Cancelling a request
 
@@ -287,7 +325,9 @@ lower quality makes the Pi transcode, so it's a stopgap, not a fix.
 
 ## What she can't do
 
-- Run shell commands, read files, browse the web, or message other agents.
+- Run shell commands, read files, use a full browser, or message other
+  agents. (Since 2026-12-05 she can search and read the web, for download
+  proposals.)
 - Reveal secrets, API keys, internal hostnames, IPs, ports, paths, Tailscale
   details, the VPN region or exit IP, or raw logs.
 - Reveal anyone's requests, watch history, devices or account details. She
@@ -298,7 +338,9 @@ lower quality makes the Pi transcode, so it's a stopgap, not a fix.
   Removal belongs to Cleanuparr, the Arr apps and Maintainerr, so two things
   never decide when something is gone (the same reasoning as the
   [Cleanuparr ownership boundaries](../services/cleanuparr/README.md#ownership-boundaries)).
-- File, approve or deny Seerr requests, or grab a release the Arr rejected.
+- File, approve or deny Seerr requests, or download anything herself. A
+  copy the Arr rejected or never saw only downloads through a proposal the
+  admin approves on the server.
 - Change settings in any service, including quality profiles, size limits
   and request limits (the one exception is promoting a movie from Early
   Release to Default, [above](#early-release-promotion)), or anything about network, VPN, DNS or remote access.

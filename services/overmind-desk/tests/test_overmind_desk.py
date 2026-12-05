@@ -72,6 +72,7 @@ ROUTES = {
         {"title": "Dune.2160p", "size": 60_000_000_000, "seeders": 50, "approved": False,
          "rejections": ["2160p is not wanted in profile"]},
         {"title": "Dune.1080p.BluRay", "size": 14_000_000_000, "seeders": 80, "approved": False,
+         "guid": "guid-bluray", "indexerId": 2, "indexer": "LimeTorrents",
          "rejections": ["Maximum size: 5.7 GB, found 14 GB"]},
         {"title": "Dune.1080p.dead", "size": 3_000_000_000, "seeders": 0, "approved": False,
          "rejections": [{"reason": "Not enough seeders: 0. Minimum seeders: 1"}]}]),
@@ -121,9 +122,13 @@ class Fake(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if self.path.startswith("/transmission"):
-            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             if self.headers.get("X-Transmission-Session-Id") != "sid1":
                 return self._send(409, "", {"X-Transmission-Session-Id": "sid1"})
+            body = json.loads(raw or b"{}")
+            if body.get("method") == "torrent-add":
+                Fake.writes.append(("RPC", "torrent-add", "", body.get("arguments")))
+                return self._send(200, {"result": "success", "arguments": {"torrent-added": {"id": 1}}})
             return self._send(200, {"result": "success", "arguments": {
                 "activeTorrentCount": 2, "pausedTorrentCount": 1, "torrentCount": 3}})
         self._write()
@@ -196,7 +201,8 @@ class DeskTest(DeskBase):
             "service_health", "find_title", "queue_summary", "why_nothing_qualifies", "indexer_health",
             "storage_level", "remote_access_check", "cleanuparr_recent", "escalate",
             "refresh_library", "refresh_metadata", "research", "subtitle_search", "retry_request",
-            "cancel_request", "restart_service", "promote_early_release"]))
+            "cancel_request", "restart_service", "promote_early_release", "propose_download",
+            "proposal_status"]))
 
     def test_service_health(self):
         r = self.call("service_health")
@@ -320,8 +326,8 @@ class DeskTest(DeskBase):
             self.assertEqual(r.json()["missing"], ["JELLYFIN_KEY"])
 
 
-class FixTest(DeskBase):
-    """Each fix against the fake services. Routes changed by a test are restored by setUp/tearDown."""
+class FixBase(DeskBase):
+    """Fake services that record writes. Routes changed by a test are restored by setUp/tearDown."""
 
     def setUp(self):
         self.saved = dict(ROUTES)
@@ -349,6 +355,11 @@ class FixTest(DeskBase):
 
     def writes(self, method=None):
         return [w for w in Fake.writes if method in (None, w[0])]
+
+
+
+class FixTest(FixBase):
+    """Each fix, its guard, its limit and the check it makes afterwards."""
 
     def test_refresh_library_and_limit(self):
         self.assertTrue(self.call("refresh_library")["done"])
@@ -550,6 +561,74 @@ class FixTest(DeskBase):
         self.assertEqual(self.restarted, ["prowlarr"])
         self.assertFalse(r["working_now"])
         self.assertIn("escalate", r["note"])
+
+
+class ProposalTest(FixBase):
+    MAGNET = "magnet:?xt=urn:btih:" + "c" * 40 + "&dn=Dune.2021.1080p.WEB-DL"
+
+    def propose(self, **kw):
+        args = {"title": "dune", "year": 2021, "source": "web", "release_title": "Dune.2021.1080p.WEB-DL",
+                "why_missed": "not on our indexers", "magnet": self.MAGNET, "page_url": "https://example.org/t/1",
+                "size_gb": 3.1, "seeders": 25, "quality": "WEBDL-1080p", "asked_by": "aunt-may", **kw}
+        return self.call("propose_download", args)
+
+    def test_candidates_listed(self):
+        r = self.call("why_nothing_qualifies", {"title": "dune"})
+        names = [x["release"] for x in r["candidates"]]
+        self.assertNotIn("Dune.2160p", names)                          # 4K is never offered
+        self.assertEqual(names[0], "Dune.1080p.BluRay")                 # most seeders first
+        self.assertIn("Maximum size", r["candidates"][0]["turned_down_because"])
+
+    def test_propose_validation(self):
+        self.assertIn("magnet link", self.propose(magnet="https://example.org/x.torrent")["reason"])
+        self.assertIn("page where", self.propose(page_url="")["reason"])
+        self.assertIn("4K", self.propose(release_title="Dune.2021.2160p.UHD")["reason"])
+        self.assertIn("season", self.propose(title="twin peaks", year=1990)["reason"])
+        r = self.propose()
+        self.assertTrue(r["done"])
+        self.assertNotIn("btih", json.dumps(r))
+        self.assertIn("already a proposal", self.propose()["reason"])
+        st = self.call("proposal_status", {"title": "dune"})
+        self.assertEqual(st["proposals"][0]["status"], "waiting for the admin")
+        self.assertEqual(self.writes(), [])                             # filing downloads nothing
+
+    def test_approve_indexer_copy(self):
+        from overmind_desk.proposals import Proposals, approve
+        from overmind_desk.services import Clients
+        pid = self.propose(source="indexer", release_title="Dune.1080p.BluRay", magnet="", page_url="")["proposal"]
+        props = Proposals(self.tmp.name)
+        out = approve(Clients(make_cfg(self.base, self.tmp.name)), props, pid)
+        self.assertIn("grabbed", out)
+        self.assertEqual(self.writes("POST")[-1][1:], ("/radarr/api/v3/release", "", {"guid": "guid-bluray", "indexerId": 2}))
+        self.assertEqual(props.get(pid)["status"], "approved")
+        self.assertIn("already approved", approve(Clients(make_cfg(self.base, self.tmp.name)), props, pid))
+
+    def test_approve_web_push_then_force(self):
+        from overmind_desk.proposals import Proposals, approve
+        from overmind_desk.services import Clients
+        pid = self.propose()["proposal"]
+        props, clients = Proposals(self.tmp.name), Clients(make_cfg(self.base, self.tmp.name))
+        WRITES[("POST", "/radarr/api/v3/release/push")] = (200, [{"approved": False,
+                                                                  "rejections": ["WEBDL-1080p is not wanted in profile"]}])
+        ROUTES["/radarr/api/v3/downloadclient"] = (200, [{"enable": True, "implementation": "Transmission",
+                                                          "fields": [{"name": "movieCategory", "value": "radarr"}]}])
+        out = approve(clients, props, pid)
+        self.assertIn("--force", out)
+        self.assertEqual(props.get(pid)["status"], "pending")
+        push = self.writes("POST")[-1]
+        self.assertEqual((push[1], push[3]["magnetUrl"], push[3]["protocol"]),
+                         ("/radarr/api/v3/release/push", self.MAGNET, "torrent"))
+        out = approve(clients, props, pid, force=True)
+        self.assertIn("forced", out)
+        self.assertEqual(self.writes("RPC")[-1][3], {"filename": self.MAGNET, "labels": ["radarr"]})
+        self.assertEqual(props.get(pid)["status"], "approved")
+
+    def test_decline_reason_reaches_status(self):
+        from overmind_desk.proposals import Proposals
+        pid = self.propose()["proposal"]
+        Proposals(self.tmp.name).decide(pid, "declined", reason="that upload looks fake")
+        st = self.call("proposal_status", {"title": "dune"})["proposals"][0]
+        self.assertEqual((st["status"], st["admin_said"]), ("declined by the admin", "that upload looks fake"))
 
 
 class RestartLogTest(unittest.TestCase):

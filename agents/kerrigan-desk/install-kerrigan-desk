@@ -10,7 +10,7 @@
 #      the avatar is copied from main's workspace.
 #   2. the Discord channel plugin, pinned to the installed core's version.
 #   3. one validated config patch (backed up first, dry-run first): mcp.servers.desk; the agent entry
-#      (minimal profile + desk__* only, every built-in tool group denied, sandbox off because sandboxed
+#      (minimal profile + desk__* + web search/fetch, every other built-in tool group denied, sandbox off because sandboxed
 #      turns drop MCP tools and it has no shell or file tools anyway, memory off, only its own skill);
 #      desk__* added to the other agents' deny lists; channels.discord with the desk account (no native
 #      slash commands, and the agent's models pinned so a typed /model can't switch her); the binding.
@@ -18,9 +18,11 @@
 # It doesn't restart the Gateway (root): mcp.* changes need `sudo systemctl restart openclaw-gateway`.
 #
 # Discord IDs aren't in git; pass them in the environment:
+# DESK_OPERATOR_ID is the admin's Discord user ID: she mentions it to notify them of download proposals.
 # DESK_BOT_ROLE_ID is the role Discord creates for the bot, also named after it. People pick it from
 # the @-autocomplete instead of the bot user, so a mention of it counts as mentioning her.
 #   sudo -u openclaw env DESK_GUILD_ID=… DESK_CHANNEL_ID=… DESK_ROLE_ID=… DESK_APP_ID=… DESK_BOT_ROLE_ID=… \
+#     DESK_OPERATOR_ID=… \
 #     bash /opt/overmind/agents/kerrigan-desk/install-kerrigan-desk
 #
 # Rollback: restore the backup it prints (cp it over ~/.openclaw/openclaw.json), then restart the Gateway.
@@ -31,10 +33,10 @@ here=$(cd "$(dirname "$0")" && pwd)
 if [ "$(id -un)" != openclaw ]; then
     exec sudo -u openclaw env DESK_GUILD_ID="${DESK_GUILD_ID:-}" DESK_CHANNEL_ID="${DESK_CHANNEL_ID:-}" \
         DESK_ROLE_ID="${DESK_ROLE_ID:-}" DESK_APP_ID="${DESK_APP_ID:-}" DESK_BOT_ROLE_ID="${DESK_BOT_ROLE_ID:-}" \
-        bash "$here/install-kerrigan-desk" "$@"
+        DESK_OPERATOR_ID="${DESK_OPERATOR_ID:-}" bash "$here/install-kerrigan-desk" "$@"
 fi
 cd ~
-for v in DESK_GUILD_ID DESK_CHANNEL_ID DESK_ROLE_ID DESK_APP_ID DESK_BOT_ROLE_ID; do
+for v in DESK_GUILD_ID DESK_CHANNEL_ID DESK_ROLE_ID DESK_APP_ID DESK_BOT_ROLE_ID DESK_OPERATOR_ID; do
     [[ ${!v:-} =~ ^[0-9]{15,22}$ ]] || { echo "$v must be a Discord ID (digits); nothing changed" >&2; exit 1; }
 done
 oc() { bash -lc "openclaw $(printf '%q ' "$@")"; }
@@ -50,6 +52,7 @@ curl -sf --max-time 10 http://127.0.0.1:8003/healthz >/dev/null \
 # 1. workspace
 mkdir -p "$ws/assets" "$root/agent"
 install -m 0644 "$here"/workspace/*.md "$ws/"
+sed -i "s/{{ADMIN_MENTION}}/<@$DESK_OPERATOR_ID>/g" "$ws/USER.md"
 [ -f "$HOME/.openclaw/workspace/assets/kerrigan.png" ] && install -m 0644 "$HOME/.openclaw/workspace/assets/kerrigan.png" "$ws/assets/"
 echo "workspace: $ws ($(ls "$ws" | tr '\n' ' '))"
 
@@ -100,9 +103,12 @@ patch = {
         "sandbox": {"mode": "off"},
         "skills": ["overmind-desk-help"],
         "memory": {"search": {"enabled": False}},
-        "tools": {"profile": "minimal", "alsoAllow": ["desk__*"],
-                  "deny": ["group:openclaw", "group:fs", "group:runtime", "canvas",
-                           "garmin__*", "cerebrate__*", "gimp_gimp_*", "sweethome3d_*"]},
+        # desk tools plus web search and fetch (fetch blocks private addresses). Every other built-in group
+        # is denied by name: denying group:openclaw would also deny the web tools, since denies win.
+        "tools": {"profile": "minimal", "alsoAllow": ["desk__*", "web_search", "web_fetch"],
+                  "deny": ["group:fs", "group:runtime", "group:sessions", "group:memory", "group:ui",
+                           "group:automation", "group:messaging", "group:nodes", "group:agents", "group:media",
+                           "x_search", "canvas", "garmin__*", "cerebrate__*", "gimp_gimp_*", "sweethome3d_*"]},
     }}},
     "channels": {"discord": {
         "enabled": True, "dmPolicy": "disabled", "groupPolicy": "allowlist", "allowBots": False,

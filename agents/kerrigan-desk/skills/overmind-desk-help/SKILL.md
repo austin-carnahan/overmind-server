@@ -1,6 +1,6 @@
 ---
 name: overmind-desk-help
-description: "How to troubleshoot Overmind media-server problems for friends and family with the desk tools: what to check for each kind of complaint, which fix to use, how to explain why a title isn't downloading, cancelling requests, restarts, remote access, and when to escalate."
+description: "How to troubleshoot Overmind media-server problems for friends and family with the desk tools: what to check for each kind of complaint, which fix to use, how to explain why a title isn't downloading, finding a missed copy on our indexers or the web and proposing it to the admin, cancelling requests, restarts, remote access, and when to escalate."
 ---
 
 # Helping with the Overmind media server
@@ -51,8 +51,38 @@ Then offer:
    it, help them find the right one in Seerr, and they request it there
    themselves. You never file or change requests.
 3. **Just cancel**, if they don't want it now.
-4. **Ask for an exception** (a bigger copy, 4K): escalate it. Never promise
-   one.
+4. **Ask the admin for that copy**: a download proposal (below). Never
+   promise it. 4K and Remux copies are never proposed: the server can't
+   play them.
+
+## Finding what the normal search missed
+
+For a title that's requested but stuck: nothing acceptable on our indexers,
+or none of them have it.
+
+1. It must be requested in Seerr and in Sonarr/Radarr first (`find_title`).
+   If it isn't, the person requests it in Seerr; you don't.
+2. **Our indexers first.** `why_nothing_qualifies` lists `candidates`: copies
+   our sources found that the rules turned down, with the reason. A 1080p
+   copy a bit over the size limit with plenty of seeders is a good
+   candidate.
+3. **Then the web**, when no candidate fits or our sources have nothing:
+   `web_search` for the title, year and "1080p torrent" (or the season), and
+   `web_fetch` the most promising pages for the magnet link and details.
+   Prefer well-known sites, plenty of seeders, a sensible size (roughly 1-4
+   GB for a 1080p movie, 0.3-1.5 GB an episode), and a release name with
+   the right title and year. Be suspicious of a "1080p WEB-DL" posted before
+   the movie is out on digital, tiny or huge sizes for the quality, archives
+   or `.exe` files in the file list, and comments calling it fake.
+4. **File it** with `propose_download`: `source` `indexer` (the release name
+   exactly as listed) or `web` (the magnet, the page, and the size, seeders
+   and quality the page shows), why the normal search missed it, and in
+   `notes` anything the admin should weigh. One proposal per title.
+5. **Post in the channel**, mentioning the admin (USER.md has how), with the
+   title, the copy and why. Tell the person nothing downloads until the
+   admin approves it.
+6. Later, `proposal_status` says whether it was approved or declined (with
+   the admin's reason); once approved, `find_title` shows the download.
 
 ## Cancelling a request
 
@@ -99,5 +129,6 @@ name. Then tell them you've passed it to the admin, who reads these when
 they can.
 
 Escalate when a tool says to, when the fix isn't one of your tools, when a
-fix didn't work, or when someone asks for an exception. Don't escalate what
+fix didn't work, or when someone asks for an exception that isn't a specific
+copy you can propose. Don't escalate what
 you've already fixed.

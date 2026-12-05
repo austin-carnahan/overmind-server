@@ -2,6 +2,7 @@
 Python data; wording for people happens in tools.py and fixes.py, and
 redaction in server.py. The writes (Stage 3) are grouped at the end."""
 import base64
+import time
 import urllib.parse
 
 from .config import Config
@@ -167,6 +168,28 @@ class Clients:
         path, key = ("/movie/editor", "movieIds") if name == "radarr" else ("/series/editor", "seriesIds")
         self._write(f"{svc.url}/api/v3{path}", {"X-Api-Key": svc.key}, "PUT",
                     {key: [int(item_id)], "monitored": bool(monitored)})
+
+    # Grabs: only the operator's approval CLI (proposals.py) calls these; no MCP tool does.
+    def arr_grab(self, name: str, guid: str, indexer_id: int):
+        """Grab one release from the Arr's own search results, as its "download anyway" button does."""
+        svc = getattr(self.cfg, name)
+        self._write(f"{svc.url}/api/v3/release", {"X-Api-Key": svc.key}, "POST",
+                    {"guid": guid, "indexerId": int(indexer_id)})
+
+    def arr_push(self, name: str, title: str, magnet: str) -> list:
+        """Offer a release from outside the Arr's indexers; it decides, and grabs it if it's acceptable."""
+        svc = getattr(self.cfg, name)
+        status, data, _ = request(f"{svc.url}/api/v3/release/push", headers={"X-Api-Key": svc.key},
+                                  method="POST", timeout=max(self.t, 60),
+                                  body={"title": title, "downloadUrl": magnet, "magnetUrl": magnet,
+                                        "protocol": "torrent",
+                                        "publishDate": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+        if not 200 <= status < 300:
+            raise ServiceError(f"HTTP {status}")
+        return data if isinstance(data, list) else [data] if isinstance(data, dict) else []
+
+    def arr_download_clients(self, name: str) -> list:
+        return self._arr(name, "/downloadclient") or []
 
     def radarr_set_profile(self, movie_id: int, profile_id: int):
         self._write(f"{self.cfg.radarr.url}/api/v3/movie/editor", {"X-Api-Key": self.cfg.radarr.key}, "PUT",

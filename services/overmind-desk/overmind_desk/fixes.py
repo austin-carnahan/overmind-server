@@ -427,3 +427,65 @@ def restart_service(c: Clients, service: str, confirm: bool, restarts: RestartLo
             **({"still_wrong": after} if after else {}),
             "note": f"{label} is working again." if not after else
                     f"{label} is still broken after the restart. Don't restart it again: escalate it."}
+
+
+# ---------------------------------------------------------------------------
+# Download proposals: filed here, approved by the operator on the server (proposals.py)
+
+
+def propose_download(c: Clients, props, title: str, source: str, release_title: str, why_missed: str,
+                     year: int | None = None, season: int | None = None, magnet: str = "", page_url: str = "",
+                     size_gb: float | None = None, seeders: int | None = None, quality: str = "", notes: str = "",
+                     asked_by: str = "") -> dict:
+    from .proposals import TOO_BIG, check_magnet
+    if source not in ("indexer", "web"):
+        return {"done": False, "reason": "source must be 'indexer' (a copy from why_nothing_qualifies' candidates) "
+                                         "or 'web' (a magnet link you found)."}
+    target = arr_target(c, title, year)
+    if not target:
+        return {"done": False, "reason": "It has to be requested in Seerr first (and approved), so Sonarr or Radarr "
+                                         "can import what's downloaded. " + NOT_IN_ARR}
+    name, item, _ = target
+    if not item.get("monitored"):
+        return {"done": False, "reason": "It isn't being watched for (not monitored); it needs a new request in Seerr."}
+    if not release_title.strip():
+        return {"done": False, "reason": "Give the release's exact name (as the indexer or the page shows it)."}
+    if TOO_BIG.search(release_title):
+        return {"done": False, "reason": "4K and Remux copies are too big for this server to play; pick a 1080p or "
+                                         "smaller copy."}
+    if name == "sonarr" and season is None:
+        return {"done": False, "reason": "For a show, say which season the copy is for."}
+    if source == "web":
+        bad = check_magnet(magnet)
+        if bad:
+            return {"done": False, "reason": bad}
+        if not page_url.startswith(("https://", "http://")):
+            return {"done": False, "reason": "Give the page where you found it (page_url), so the admin can check it."}
+    rec = props.add({"title": _label(item), "arr": name, "arr_id": item["id"],
+                     "season": season if name == "sonarr" else None, "source": source,
+                     "release_title": release_title.strip(), "magnet": magnet.strip() if source == "web" else "",
+                     "page_url": page_url if source == "web" else "", "size_gb": size_gb, "seeders": seeders,
+                     "quality": quality, "why_missed": why_missed, "notes": notes, "asked_by": asked_by})
+    if isinstance(rec, str):
+        return {"done": False, "reason": rec}
+    return {"done": True, "proposal": rec["id"], "title": rec["title"],
+            "next": "Post in the channel mentioning the admin (see USER.md) so they're notified, with the title, the "
+                    "copy and why the normal search missed it. Tell the person it's waiting for the admin's approval; "
+                    "nothing downloads until then."}
+
+
+def proposal_status(c: Clients, props, title: str, year: int | None = None) -> dict:
+    target = arr_target(c, title, year)
+    if not target:
+        return {"found": False, "reason": NOT_IN_ARR}
+    name, item, _ = target
+    mine = [p for p in props.all() if p.get("arr") == name and p.get("arr_id") == item["id"]]
+    if not mine:
+        return {"found": False, "title": _label(item), "reason": "No download proposal for this title."}
+    words = {"pending": "waiting for the admin", "approved": "approved: it's been sent to the downloader",
+             "declined": "declined by the admin"}
+    return {"found": True, "title": _label(item),
+            "proposals": [{"id": p["id"], "filed": p.get("time"), "release": p.get("release_title"),
+                           "status": words.get(p.get("status"), p.get("status")),
+                           **({"admin_said": p["reason"]} if p.get("reason") else {})} for p in mine[-3:]],
+            "note": "Once approved, find_title shows the download's progress."}

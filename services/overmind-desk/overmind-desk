@@ -3,6 +3,9 @@
 #
 #   overmind-desk escalations [--days N]   what Kerrigan passed on (default: last 7 days)
 #   overmind-desk status                   service state and the desk's own health
+#   overmind-desk proposals [--all]        download proposals waiting for you (or all of them)
+#   overmind-desk approve <id> [--force]   grab it through Sonarr/Radarr (asks for your sudo password)
+#   overmind-desk decline <id> [reason]    turn it down; Kerrigan can tell them the reason
 set -euo pipefail
 
 cd /opt/overmind/services/overmind-desk
@@ -11,5 +14,11 @@ case ${1:-} in
     status)
         systemctl --no-pager --lines=0 status overmind-desk || true
         curl -fsS -m 5 http://127.0.0.1:8003/healthz && echo ;;
-    *) sed -n '4,5p' "$0"; exit 2 ;;
+    proposals) exec /opt/overmind-desk/venv/bin/python -m overmind_desk.proposals "$@" ;;
+    approve|decline)
+        # as overmind-desk, which owns the proposals file and may read the keys in /etc/overmind-desk/env
+        exec sudo -u overmind-desk bash -c 'set -a; . /etc/overmind-desk/env; set +a
+            cd /opt/overmind/services/overmind-desk
+            exec /opt/overmind-desk/venv/bin/python -m overmind_desk.proposals "$@"' overmind-desk "$@" ;;
+    *) sed -n '4,8p' "$0"; exit 2 ;;
 esac

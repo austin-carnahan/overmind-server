@@ -293,6 +293,14 @@ def why_nothing_qualifies(c: Clients, title: str, season: int | None = None, lim
         if len(examples) < 4 and reasons:
             examples.append(reasons[0])
     sizes = [x.get("size", 0) for x in releases if x.get("size")]
+    from .proposals import TOO_BIG
+    rejected = sorted((x for x in releases if not x.get("approved") and not TOO_BIG.search(x.get("title") or "")),
+                      key=lambda x: -(x.get("seeders") or 0))
+    candidates = [{"release": x.get("title"), "size_gb": round((x.get("size") or 0) / 1e9, 1),
+                   "seeders": x.get("seeders") or 0,
+                   "quality": ((x.get("quality") or {}).get("quality") or {}).get("name"),
+                   "turned_down_because": next((_reason(r) for r in x.get("rejections") or [] if _reason(r)), "")}
+                  for x in rejected[:6]]
     out = {"found": True, "title": item.get("title"), "year": item.get("year"),
            "season": season if name == "sonarr" else None,
            "releases_found": len(releases), "acceptable": len(approved),
@@ -300,7 +308,8 @@ def why_nothing_qualifies(c: Clients, title: str, season: int | None = None, lim
            "example_reasons": examples,
            "smallest_copy_gb": round(min(sizes) / 1e9, 1) if sizes else None,
            "most_seeders": max((x.get("seeders") or 0 for x in releases), default=0),
-           "limits": _limits(c, name, item.get("qualityProfileId"), item.get("runtime") or 0)}
+           "limits": _limits(c, name, item.get("qualityProfileId"), item.get("runtime") or 0),
+           "candidates": candidates}
     if approved:
         out["note"] = ("Some copies are acceptable; the downloader should grab one on its next search, "
                        "or a re-search will.")
