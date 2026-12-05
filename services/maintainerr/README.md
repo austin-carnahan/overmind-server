@@ -52,6 +52,12 @@ sufficient — don't add one preemptively.
   second upserts its three rule groups. It talks only to Maintainerr's loopback
   API by default and does not print service credentials.
 
+The pinned start-here post in the media channel describes this policy, and
+its day counts follow the live rules by themselves. If a rule gains or loses
+a condition, the daily update stops and pings the admin: reword section 4 of
+[start-here.md](../overmind-desk/start-here.md) and update its
+`retention-rules:` line ([how](../overmind-desk/README.md#the-pinned-start-here-post)).
+
 ### Retention policy (v1 file, revised 2026-12-05)
 
 ```text

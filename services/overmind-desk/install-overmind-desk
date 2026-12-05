@@ -14,10 +14,10 @@
 #     ~/.config/overmind-desk/jellyfin-api-key is used and then deleted
 #   - sudoers.d/overmind-desk (validated with visudo before it goes live)
 #   - /usr/local/bin/overmind-desk, the systemd unit, then starts it and
-#     waits for /healthz
+#     waits for /healthz; the daily overmind-desk-guide timer (pinned post)
 #
-# Revert: sudo systemctl disable --now overmind-desk; sudo rm -f
-#   /etc/systemd/system/overmind-desk.service /etc/sudoers.d/overmind-desk
+# Revert: sudo systemctl disable --now overmind-desk overmind-desk-guide.timer; sudo rm -f
+#   /etc/systemd/system/overmind-desk.service /etc/systemd/system/overmind-desk-guide.* /etc/sudoers.d/overmind-desk
 #   /usr/local/bin/overmind-desk; sudo rm -rf /opt/overmind-desk
 #   (keep /etc/overmind-desk and /var/lib/overmind/desk unless starting over)
 set -euo pipefail
@@ -51,6 +51,11 @@ if [ ! -e /etc/overmind-desk/env ]; then
     install -m 0640 -o root -g overmind-desk "$here/env.example" /etc/overmind-desk/env
     echo "created /etc/overmind-desk/env from env.example"
 fi
+# settings added to env.example since the file was created, as empty lines to fill
+while IFS= read -r line; do
+    name=${line%%=*}
+    grep -q "^$name=" /etc/overmind-desk/env || { echo "$name=" >> /etc/overmind-desk/env; echo "added $name"; }
+done < <(grep -E '^OVERMIND_DESK_[A-Z_]+=' "$here/env.example")
 jfkey="$ophome/.config/overmind-desk/jellyfin-api-key"
 (cd "$here" && /opt/overmind-desk/venv/bin/python -m overmind_desk.fill_env /etc/overmind-desk/env \
     --jellyfin-key-file "$jfkey")
@@ -69,9 +74,12 @@ echo "installed /etc/sudoers.d/overmind-desk"
 
 # CLI and service
 install -m 0755 -o root -g root "$here/overmind-desk" /usr/local/bin/overmind-desk
-install -m 0644 -o root -g root "$here/overmind-desk.service" /etc/systemd/system/overmind-desk.service
+for unit in overmind-desk.service overmind-desk-guide.service overmind-desk-guide.timer; do
+    install -m 0644 -o root -g root "$here/$unit" "/etc/systemd/system/$unit"
+done
 systemctl daemon-reload
 systemctl enable --quiet overmind-desk
+systemctl enable --quiet --now overmind-desk-guide.timer
 systemctl restart overmind-desk
 
 for _ in $(seq 1 30); do

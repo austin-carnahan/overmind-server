@@ -16,7 +16,7 @@ from fastmcp.exceptions import ToolError
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from . import fixes, svc, tools
+from . import fixes, guide, svc, tools
 from .config import Config
 from .escalations import Escalations
 from .http import ServiceError
@@ -31,7 +31,8 @@ log = logging.getLogger("overmind-desk")
 
 INSTRUCTIONS = """Tools for helping friends and family with the Overmind media server (Jellyfin for
 watching, Seerr for requesting, Sonarr/Radarr/Prowlarr/Transmission for downloading, Bazarr for
-subtitles, Cleanuparr for clearing bad downloads). Diagnose with these tools before answering. Never
+subtitles, Cleanuparr for clearing bad downloads, Maintainerr for clearing watched titles). Diagnose
+with these tools before answering; for questions about how the server works, use server_guide. Never
 claim something is fixed unless a tool confirmed it. When a problem needs the admin, use escalate.
 A result with "done": false is a refusal or a question to put to the person; "escalate": true means
 pass it on. restart_service and cancel_request only describe what they would do until called again
@@ -220,6 +221,15 @@ def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=
         the admin's reason)."""
         return run("proposal_status", {"title": title, "year": year},
                    lambda: fixes.proposal_status(clients, proposals, title[:200], year))
+
+    @mcp.tool
+    def server_guide() -> dict:
+        """How the server works, for questions about its rules and setup: the channel's pinned post (getting
+        an account, setting up a TV, requesting, quality profiles, request limits, what gets deleted and when,
+        favorites, ground rules), rendered with the server's current settings, plus those live settings
+        (deletion rules, Leaving Soon days, request limit, subtitle languages). Use it for any "how does...",
+        "what's the rule for...", "how do I set up..." question."""
+        return run("server_guide", {}, lambda: guide.server_guide(clients, cfg))
 
     @mcp.tool
     def escalate(symptom: str, findings: str, suggestion: str = "", asked_by: str = "") -> dict:

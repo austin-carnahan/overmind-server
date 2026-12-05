@@ -37,6 +37,13 @@ class Config:
     port: int
     timeout_s: float
     missing: tuple = field(default=())
+    # The pinned guide (guide.py); none of these are needed by the tools.
+    maintainerr: Service = Service("http://127.0.0.1:6246")
+    guide_webhook_url: str = ""
+    guide_message_id: str = ""
+    operator_id: str = ""
+    admin_name: str = ""
+    venmo: str = ""
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -63,6 +70,12 @@ class Config:
             host=_env("HOST", "127.0.0.1"),
             port=int(_env("PORT", "8003")),
             timeout_s=float(_env("TIMEOUT_S", "20")),
+            maintainerr=Service(_env("MAINTAINERR_URL", "http://127.0.0.1:6246").rstrip("/")),
+            guide_webhook_url=_env("GUIDE_WEBHOOK_URL"),
+            guide_message_id=_env("GUIDE_MESSAGE_ID"),
+            operator_id=_env("OPERATOR_ID"),
+            admin_name=_env("ADMIN_NAME"),
+            venmo=_env("VENMO"),
         )
         missing = [f"{n.upper()}_KEY" for n in ("jellyfin", "seerr", "sonarr", "radarr", "prowlarr", "bazarr", "cleanuparr")
                    if not cfg[n].key]

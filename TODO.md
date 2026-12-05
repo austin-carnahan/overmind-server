@@ -73,7 +73,7 @@
 - [ ] Add local inference, higher-end emulation, transcoding, or game streaming.
 - [ ] Assign additional Overmind hosts without changing content ownership contracts.
 
-## Kerrigan help desk on Discord — designed, nothing built yet
+## Kerrigan help desk on Discord — live in the channel, testing (Stage 5)
 
 Design: [kerrigan-discord-desk.md](design-notes/kerrigan-discord-desk.md).
 **[you]** marks steps in Discord, Seerr or a WebUI that only the operator can
@@ -181,6 +181,9 @@ Built and installed 2026-12-05 (f76c1e2, 2fb9f02). Live results below.
 - [x] Added after: `promote_early_release`, download proposals (web search,
       operator approval with `overmind-desk approve`), Kerrigan's section of
       the pinned post.
+- [x] Added after: the pinned post rendered from
+      `services/overmind-desk/start-here.md` with live settings, a daily
+      update job, and `server_guide` so she can answer questions about the rules.
 
 ### Stage 5 — Test, then soft launch
 

@@ -24,6 +24,16 @@ def _xml_key(root: Path, svc: str):
         return None
 
 
+def _webhook(root: Path):
+    """The media channel's webhook, which posted the pinned start-here post (disk-check uses it too)."""
+    try:
+        text = (root / "var/lib/overmind/disk-check/discord.env").read_text()
+    except OSError:
+        return None
+    m = re.search(r"^DISCORD_WEBHOOK_URL=['\"]?(https://\S+?)['\"]?\s*$", text, re.M)
+    return m.group(1) if m else None
+
+
 def _seerr_key(root: Path):
     try:
         return json.loads((root / "var/lib/overmind/seerr/config/settings.json").read_text())["main"]["apiKey"]
@@ -105,6 +115,7 @@ def sources(root: Path, jellyfin_key_file: str | None, serve_status: dict | None
         "CLEANUPARR_KEY": _cleanuparr_key(root),
         "TRANSMISSION_USER": user,
         "TRANSMISSION_PASS": password,
+        "GUIDE_WEBHOOK_URL": _webhook(root),
         "JELLYFIN_PUBLIC_URL": funnel.get("8096"),
         "SEERR_PUBLIC_URL": funnel.get("5055"),
     }

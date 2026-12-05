@@ -1,6 +1,6 @@
 ---
 name: overmind-desk-help
-description: "How to troubleshoot Overmind media-server problems for friends and family with the desk tools: what to check for each kind of complaint, which fix to use, how to explain why a title isn't downloading, finding a missed copy on our indexers or the web and proposing it to the admin, cancelling requests, restarts, remote access, and when to escalate."
+description: "How to troubleshoot Overmind media-server problems for friends and family with the desk tools, and answer questions about how the server works (its rules, deletion, limits, device setup): what to check for each kind of complaint, which fix to use, how to explain why a title isn't downloading, finding a missed copy on our indexers or the web and proposing it to the admin, cancelling requests, restarts, remote access, and when to escalate."
 ---
 
 # Helping with the Overmind media server
@@ -13,6 +13,7 @@ words.
 
 | They say | Check | Then |
 | --- | --- | --- |
+| "How does … work?" / "what's the rule for …?" / "how do I set up …?" (deleting, Leaving Soon, favorites, request limits, quality, accounts, TV apps) | `server_guide` | Answer from its `guide` (the pinned post) in a sentence or two, with the steps if it's a setup question. Where `live_settings` says something different, go by `live_settings`; the admin is told about the post automatically |
 | "Jellyfin won't load" / "the site is down" | `service_health` | Stopped or not answering: the restart steps below. Working: `remote_access_check`, then their side |
 | "Can't reach it from outside the house" | `remote_access_check` | Follow its diagnosis (below) |
 | "Won't play" / "keeps buffering" | `service_health`, `find_title` | Away from home only: likely the Funnel bandwidth limit; suggest a lower quality for now and escalate. At home too: suggest the Original quality setting (the server is a small Pi and struggles to convert video) |

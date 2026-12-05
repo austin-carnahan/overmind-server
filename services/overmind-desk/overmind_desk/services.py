@@ -107,6 +107,23 @@ class Clients:
                         headers={"X-API-KEY": self.cfg.bazarr.key}, timeout=self.t) or {}
         return bool(data.get("data"))
 
+    def bazarr_languages(self) -> list:
+        """Names of the languages Bazarr fetches subtitles in."""
+        data = get_json(f"{self.cfg.bazarr.url}/api/system/languages",
+                        headers={"X-API-KEY": self.cfg.bazarr.key}, timeout=self.t) or []
+        return [l.get("name") for l in data if l.get("enabled")]
+
+    # --- Maintainerr (loopback, no authentication) and Seerr settings ----
+    def maintainerr_rules(self) -> tuple:
+        """(rule groups, rule constants): the constants name the property ids the rules use."""
+        base = f"{self.cfg.maintainerr.url}/api"
+        return (get_json(f"{base}/rules", timeout=self.t) or [],
+                get_json(f"{base}/rules/constants", timeout=self.t) or {})
+
+    def seerr_quotas(self) -> dict:
+        """Seerr's default request limits for new users. The settings hold the API key: only the quotas leave here."""
+        return (self._seerr("/settings/main") or {}).get("defaultQuotas") or {}
+
     def bazarr_badges(self) -> dict:
         return get_json(f"{self.cfg.bazarr.url}/api/badges",
                         headers={"X-API-KEY": self.cfg.bazarr.key}, timeout=self.t) or {}

@@ -1,0 +1,24 @@
+# Daily: render the pinned start-here post (start-here.md + live settings) and
+# edit it in Discord if it changed; pings the admin instead when it needs a
+# person. Installed by install-overmind-desk; started by overmind-desk-guide.timer.
+[Unit]
+Description=overmind-desk: update the pinned start-here post from live settings
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=overmind-desk
+Group=overmind-desk
+EnvironmentFile=/etc/overmind-desk/env
+WorkingDirectory=/opt/overmind/services/overmind-desk
+ExecStart=/opt/overmind-desk/venv/bin/python -m overmind_desk.guide --apply
+# 1 = needs a person (already pinged): not a unit failure
+SuccessExitStatus=1
+SyslogIdentifier=overmind-desk-guide
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/overmind/desk

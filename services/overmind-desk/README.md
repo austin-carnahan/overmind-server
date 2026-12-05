@@ -34,6 +34,7 @@ Diagnosis (`tools.py`):
 | `storage_level` | Plenty / getting full (<20% free) / full (<5%) |
 | `remote_access_check` | Jellyfin on the server, then Jellyfin and Seerr through their public Funnel addresses, resolved through public DNS so the check takes the same route an outside visitor does |
 | `cleanuparr_recent` | Cleanuparr's recent events and the number of active strikes |
+| `server_guide` | The channel's pinned start-here post rendered with live settings, plus those settings: Maintainerr's deletion rules in words, Leaving Soon days, Seerr's request limit, Bazarr's languages ([pinned post](#the-pinned-start-here-post)) |
 | `escalate` | Appends to `/var/lib/overmind/desk/escalations.jsonl` |
 
 Fixes (`fixes.py`). Each checks its guard, makes one change, then checks the
@@ -67,6 +68,32 @@ the Arr (`POST release`, its "download anyway"); a web link is pushed
 (`POST release/push`) and grabbed if the Arr accepts it. `--force` adds a
 refused link to Transmission with the Arr's download-client label, so the
 Arr still sees and imports it. Nothing in the MCP tools adds torrents.
+
+## The pinned start-here post
+
+The pinned post in the media channel is rendered from
+[start-here.md](start-here.md): one embed per `# ` heading. `{{slots}}` are
+filled when it's rendered: the public addresses, admin name and Venmo handle
+come from `/etc/overmind-desk/env`, which keeps them out of git. The
+Maintainerr day counts, Seerr's request limit and Bazarr's languages come
+from the live services. `guide.py` renders it for the `server_guide` tool,
+and `overmind-desk-guide.timer` runs `guide --apply` daily at 07:20. That
+edits the message through the webhook that posted it, then says in the
+channel which sections changed.
+
+The job changes nothing and pings the admin (`OVERMIND_DESK_OPERATOR_ID`)
+once per distinct problem when:
+- **Maintainerr's rules change shape.** Section 4's wording is checked
+  against the template's `retention-rules:` line, not generated. Reword the
+  section, update that line, and run `overmind-desk guide --apply`. A
+  changed day count alone needs nothing.
+- **The post was edited by hand in Discord** since the last update. Edit
+  `start-here.md` instead; the job never overwrites a hand edit.
+- **A slot has no value,** or the post goes over Discord's 6000-character
+  limit.
+
+State: `/var/lib/overmind/desk/guide.json` (a digest of what was last
+published and the last ping).
 
 ## Install / update
 
@@ -103,12 +130,15 @@ overmind-desk status                   # unit state and /healthz
 overmind-desk proposals [--all]        # download proposals waiting for you
 overmind-desk approve <id> [--force]   # grab it through Sonarr/Radarr (sudo password)
 overmind-desk decline <id> [reason]    # Kerrigan can pass the reason on
+overmind-desk guide [--print|--apply]  # pinned post: what would change / show it / update it now
 journalctl -t overmind-desk            # every tool call: name, arguments, outcome, time
 ```
 
 ## Verify
 
 - `curl -s http://127.0.0.1:8003/healthz` → `{"ok": true}`.
+- `overmind-desk guide` → "the pinned post is up to date";
+  `systemctl list-timers overmind-desk-guide.timer` shows the next run.
 - `sudo -l -U overmind-desk` lists eight `status` and six `restart` commands;
   `sudo -n -l -U overmind-desk /usr/local/sbin/overmind-svc restart gluetun`
   exits non-zero (refused), as do `stop` and any other name.
@@ -126,8 +156,9 @@ cd services/overmind-desk && python -m unittest discover -s tests -v
 ## Rollback
 
 ```bash
-sudo systemctl disable --now overmind-desk
-sudo rm -f /etc/systemd/system/overmind-desk.service /etc/sudoers.d/overmind-desk /usr/local/bin/overmind-desk
+sudo systemctl disable --now overmind-desk overmind-desk-guide.timer
+sudo rm -f /etc/systemd/system/overmind-desk.service /etc/systemd/system/overmind-desk-guide.* \
+    /etc/sudoers.d/overmind-desk /usr/local/bin/overmind-desk
 sudo rm -rf /opt/overmind-desk
 ```
 

@@ -141,6 +141,7 @@ Common cases she should handle well:
 | Storage | "Plenty / getting full / full", without paths or exact numbers |
 | Remote access | Whether Jellyfin can be reached the way people reach it from outside ([below](#remote-access)) |
 | Playback advice | General guidance: client, quality setting, direct play |
+| How the server works | The pinned start-here post, rendered with the live settings, and those settings: deletion rules, Leaving Soon days, request limits, subtitle languages (`server_guide`; [below](#the-pinned-post-follows-the-live-settings)) |
 
 ### Fix
 
@@ -368,6 +369,7 @@ published port. Keys were read from each service's config in memory only.
 | Seerr 3.5.2 | `X-Api-Key` | `status`, `search`, `movie/{id}`, `tv/{id}`, `request`, `request/count`, `DELETE request/{id}` (used live; the media goes back to unrequested); spec has `POST request/{id}/retry` | Spec also has `DELETE media/{id}/file`, which deletes files: never called |
 | Bazarr 1.6.2 | `X-API-KEY` | `system/status`, `badges`, `system/health`, `GET movies?radarrid[]=` and `episodes?seriesid[]=` (`missing_subtitles`), `PATCH movies?radarrid=&action=search-missing` and `PATCH series?seriesid=&action=search-missing` | The search runs before Bazarr answers |
 | Transmission | Basic auth + session ID | RPC `session-get`, `session-stats` through gluetun's port 9091 | Credentials from `services/transmission/.env` |
+| Maintainerr 3.33.0 | none (loopback only) | `rules`, `rules/constants` (for `server_guide` and the pinned post) | Property ids map to names through the constants |
 | Cleanuparr 2.11.3 | `X-Api-Key` (Account Settings) | `/health`, `/api/events`, `/api/strikes` (paged) | `/api/stats` from its docs returns 404 on this version. Both lists were empty on the dry run so far, so field mapping waits for real events |
 
 The MCP holds its own copies of these keys in its env file; it doesn't
@@ -471,6 +473,22 @@ Messages, Send Messages in Threads, Read Message History, Embed Links.
   available" and "request failed".
 - How OpenClaw handles webhook posts isn't documented. Check during setup
   that they're readable as context and don't start turns.
+
+## The pinned post follows the live settings
+
+Added 2026-12-05. She answered a question about deleting with "I don't have
+the server's policy details": OpenClaw doesn't give an agent the channel's
+pinned messages. The post now lives in the repo
+(`services/overmind-desk/start-here.md`), and its numbers come from the live
+services. Day counts come from Maintainerr, the request limit from Seerr,
+and the languages from Bazarr. `server_guide` returns it with those
+settings, and a daily job edits the pinned message when the render differs.
+
+Prose can't follow a rule change by itself, so the job doesn't try.
+Section 4's wording is checked against the shape of Maintainerr's rules.
+When the shape changes, or someone edits the post by hand in Discord, the
+job publishes nothing and pings the admin once. The details are in
+[the service README](../services/overmind-desk/README.md#the-pinned-start-here-post).
 
 ## Cost and abuse
 

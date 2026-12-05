@@ -89,11 +89,45 @@ ROUTES = {
     "/prowlarr/api/v1/indexer": (200, [{"enable": True}, {"enable": True}]),
     "/prowlarr/api/v1/indexerstatus": (200, [{"indexerId": 2}]),
     "/bazarr/api/system/status": (200, {"data": {"bazarr_version": "1.6.2"}}),
+    "/bazarr/api/system/languages": (200, [{"name": "English", "code2": "en", "enabled": True},
+                                           {"name": "French", "code2": "fr", "enabled": False},
+                                           {"name": "Spanish", "code2": "es", "enabled": True}]),
+    "/seerr/api/v1/settings/main": (200, {"apiKey": "0123456789abcdef0123456789abcdef",
+                                          "defaultQuotas": {"movie": {"quotaLimit": 10, "quotaDays": 7},
+                                                            "tv": {"quotaLimit": 5, "quotaDays": 7}}}),
+    "/maintainerr/api/rules/constants": (200, {"applications": [
+        {"id": 1, "name": "Jellyfin", "props": [{"id": 1, "name": "isWatched"}, {"id": 2, "name": "lastViewedAt"},
+                                                {"id": 3, "name": "favoritedBy"}, {"id": 4, "name": "sw_watchers"},
+                                                {"id": 5, "name": "sw_lastWatched"}, {"id": 6, "name": "sw_favoritedBy"},
+                                                {"id": 7, "name": "sw_favoritedBy_including_parent"}]},
+        {"id": 2, "name": "Sonarr", "props": [{"id": 1, "name": "ended"}]}]}),
     "/cleanuparr/health": (200, "healthy"),
     "/cleanuparr/api/events": (200, {"items": [], "totalCount": 0}),
     "/cleanuparr/api/strikes": (200, {"items": [], "totalCount": 0}),
 }
 
+
+def _rule(app, prop, action, value=None):
+    j = {"firstVal": [app, prop], "action": action, "operator": None if value is None else 0}
+    if value is not None:
+        j["customVal"] = {"ruleTypeId": 0, "value": str(value)}
+    return {"isActive": True, "section": 0, "ruleJson": json.dumps(j)}
+
+
+def _group(name, kind, rules, grace=14):
+    return {"name": name, "isActive": True, "dataType": kind, "rules": rules,
+            "collection": {"isActive": True, "deleteAfterDays": grace, "arrAction": 0}}
+
+
+def maintainerr_rules(days=30, show_extra=()):
+    s = days * 86400
+    return [_group("Leaving Soon — Movies", "movie", [_rule(1, 1, 2, 1), _rule(1, 2, 5, s), _rule(1, 3, 14, 0)]),
+            _group("Leaving Soon — TV", "show", [_rule(1, 4, 18), _rule(1, 5, 5, s), _rule(1, 6, 14, 0),
+                                                _rule(2, 1, 2, 1), *show_extra]),
+            _group("Leaving Soon — Episodes", "episode", [_rule(1, 1, 2, 1), _rule(1, 2, 5, s), _rule(1, 7, 14, 0)])]
+
+
+ROUTES["/maintainerr/api/rules"] = (200, maintainerr_rules())
 
 WRITES = {}   # (method, path) -> (status, body) or fn(query, body) -> (status, body); default (200, {})
 
@@ -154,7 +188,8 @@ def make_cfg(base: str, state_dir: str, calls_per_hour=200, missing=()) -> Confi
         transmission_url=f"{base}/transmission/rpc", transmission_user="u", transmission_pass="p",
         jellyfin_public_url=PUBLIC_JF, seerr_public_url=PUBLIC_SEERR,
         storage_paths=(state_dir,), state_dir=state_dir, svc="/nonexistent/overmind-svc",
-        calls_per_hour=calls_per_hour, host="127.0.0.1", port=0, timeout_s=5, missing=tuple(missing))
+        calls_per_hour=calls_per_hour, host="127.0.0.1", port=0, timeout_s=5, missing=tuple(missing),
+        maintainerr=Service(f"{base}/maintainerr"), operator_id="42", admin_name="@Admin", venmo="@Donate")
 
 
 class DeskBase(unittest.TestCase):
@@ -202,7 +237,7 @@ class DeskTest(DeskBase):
             "storage_level", "remote_access_check", "cleanuparr_recent", "escalate",
             "refresh_library", "refresh_metadata", "research", "subtitle_search", "retry_request",
             "cancel_request", "restart_service", "promote_early_release", "propose_download",
-            "proposal_status"]))
+            "proposal_status", "server_guide"]))
 
     def test_service_health(self):
         r = self.call("service_health")
@@ -643,6 +678,109 @@ class ProposalTest(FixBase):
         self.assertEqual((st["status"], st["admin_said"]), ("declined by the admin", "that upload looks fake"))
 
 
+class GuideTest(DeskBase):
+    """The pinned post rendered from start-here.md with live settings, and its updates."""
+
+    def setUp(self):
+        super().setUp()
+        from overmind_desk import guide
+        self.guide = guide
+        self.cfg = make_cfg(self.base, self.tmp.name)
+        self.clients = __import__("overmind_desk.services", fromlist=["Clients"]).Clients(self.cfg)
+        self.d = guide.Discord.__new__(guide.Discord)
+        self.d.hook, self.d.msg, self.d.t = f"{self.base}/discord", "123", 5
+        self.saved = dict(ROUTES)
+        Fake.writes = []
+
+    def tearDown(self):
+        ROUTES.clear()
+        ROUTES.update(self.saved)
+        super().tearDown()
+
+    def rendered(self):
+        return self.guide.render(self.guide.TEMPLATE.read_text(), self.guide.live_settings(self.clients), self.cfg)
+
+    def pinned(self, embeds):
+        ROUTES["/discord/messages/123"] = (200, {"id": "123", "embeds": embeds})
+
+    def sync(self, apply=True):
+        out = []
+        return self.guide.sync(self.clients, self.cfg, self.d, apply, out.append), out
+
+    def test_render_fills_live_values(self):
+        embeds, problems = self.rendered()
+        self.assertEqual(problems, [])
+        text = self.guide.as_text(embeds)
+        self.assertIn("**Limit:** 10 movies and 5 seasons per person per week.", text)
+        self.assertIn("for **30 days**", text)
+        self.assertIn("for **14 days**", text)
+        self.assertIn("subtitles (English, Spanish)", text)
+        self.assertIn(PUBLIC_JF, text)
+        self.assertNotIn("{{", text)
+        self.assertLessEqual(sum(len(e["title"]) + len(e["description"]) for e in embeds), 6000)
+
+    def test_day_counts_follow_maintainerr(self):
+        ROUTES["/maintainerr/api/rules"] = (200, maintainerr_rules(days=45))
+        embeds, problems = self.rendered()
+        self.assertEqual(problems, [])
+        self.assertIn("for **45 days**", self.guide.as_text(embeds))
+
+    def test_changed_rule_shape_is_a_problem(self):
+        ROUTES["/maintainerr/api/rules"] = (200, maintainerr_rules(show_extra=[_rule(1, 1, 2, 1)]))
+        _, problems = self.rendered()
+        self.assertTrue(any("rules changed" in p for p in problems))
+
+    def test_publishes_then_stays_quiet(self):
+        self.pinned([{"title": "old", "description": "old"}])
+        code, out = self.sync()
+        self.assertEqual(code, 0)
+        patch = [w for w in Fake.writes if w[0] == "PATCH"]
+        self.assertEqual(patch[0][1], "/discord/messages/123")
+        posted = [w[3]["content"] for w in Fake.writes if w[0] == "POST"]
+        self.assertTrue(posted[0].startswith("📌 The pinned start-here post was updated"))
+        self.pinned(patch[0][3]["embeds"])            # Discord now has what was sent
+        Fake.writes = []
+        code, out = self.sync()
+        self.assertEqual((code, Fake.writes), (0, []))
+        self.assertIn("up to date", out[-1])
+
+    def test_hand_edit_is_not_overwritten_and_pings_once(self):
+        embeds, _ = self.rendered()
+        self.pinned(embeds)
+        self.sync()                                    # records what's published
+        self.pinned([dict(e, description=e["description"] + " (edited)") if i == 0 else e
+                     for i, e in enumerate(embeds)])
+        ROUTES["/maintainerr/api/rules"] = (200, maintainerr_rules(days=45))
+        Fake.writes = []
+        code, _ = self.sync()
+        self.assertEqual(code, 1)
+        self.assertFalse([w for w in Fake.writes if w[0] == "PATCH"])
+        ping = [w[3] for w in Fake.writes if w[0] == "POST"]
+        self.assertIn("edited in Discord", ping[0]["content"])
+        self.assertTrue(ping[0]["content"].startswith("<@42> "))
+        self.assertEqual(ping[0]["allowed_mentions"], {"users": ["42"]})
+        Fake.writes = []
+        self.sync()
+        self.assertEqual(Fake.writes, [])              # same problem: no second ping
+
+    def test_dry_run_changes_nothing(self):
+        self.pinned([{"title": "old", "description": "old"}])
+        code, out = self.sync(apply=False)
+        self.assertEqual((code, Fake.writes), (0, []))
+        self.assertIn("dry run", out[-1])
+
+    def test_server_guide_tool(self):
+        r = self.call("server_guide")
+        self.assertIn("4. What gets deleted", r["guide"])
+        self.assertIn(PUBLIC_JF, r["guide"])           # the public address survives redaction
+        self.assertEqual(r["live_settings"]["leaving_soon_days"], 14)
+        self.assertEqual(r["live_settings"]["subtitle_languages"], ["English", "Spanish"])
+        self.assertTrue(any(d.startswith("Shows (the whole show): deleted once someone has started")
+                            for d in r["live_settings"]["deletion"]))
+        self.assertNotIn("0123456789abcdef", json.dumps(r))
+        self.assertNotIn("out of date", r["note"])
+
+
 class RestartLogTest(unittest.TestCase):
     def test_limits(self):
         from overmind_desk.restarts import RestartLog
@@ -685,12 +823,16 @@ class FillEnvTest(unittest.TestCase):
                 "<Config><ApiKey>sonarrkey</ApiKey></Config>")
             (root / "opt/overmind/services/transmission").mkdir(parents=True)
             (root / "opt/overmind/services/transmission/.env").write_text("USER=tu\nPASS='tp'\n")
+            (root / "var/lib/overmind/disk-check").mkdir(parents=True)
+            (root / "var/lib/overmind/disk-check/discord.env").write_text(
+                "DISCORD_WEBHOOK_URL='https://discord.com/api/webhooks/1/tok'\n")
             jf = root / "jf"
             jf.write_text("jfkey\n")
             env = root / "env"
             env.write_text("# comment\nOVERMIND_DESK_SONARR_KEY=\nOVERMIND_DESK_RADARR_KEY=\n"
                            "OVERMIND_DESK_TRANSMISSION_USER=already\nOVERMIND_DESK_TRANSMISSION_PASS=\n"
-                           "OVERMIND_DESK_JELLYFIN_KEY=\nOVERMIND_DESK_JELLYFIN_PUBLIC_URL=\n")
+                           "OVERMIND_DESK_JELLYFIN_KEY=\nOVERMIND_DESK_JELLYFIN_PUBLIC_URL=\n"
+                           "OVERMIND_DESK_GUIDE_WEBHOOK_URL=\n")
             env.chmod(0o640)
             filled, empty = fill(str(env), sources(root, str(jf), self.SERVE))
             text = env.read_text()
@@ -699,6 +841,7 @@ class FillEnvTest(unittest.TestCase):
             self.assertIn("OVERMIND_DESK_TRANSMISSION_PASS=tp\n", text)
             self.assertIn("OVERMIND_DESK_JELLYFIN_KEY=jfkey\n", text)
             self.assertIn("OVERMIND_DESK_JELLYFIN_PUBLIC_URL=https://h.example.ts.net:8443\n", text)
+            self.assertIn("OVERMIND_DESK_GUIDE_WEBHOOK_URL=https://discord.com/api/webhooks/1/tok\n", text)
             self.assertTrue(text.startswith("# comment\n"))
             self.assertEqual(empty, ["OVERMIND_DESK_RADARR_KEY"])
             self.assertEqual(env.stat().st_mode & 0o777, 0o640)
