@@ -49,7 +49,9 @@ Movies and Shows libraries, so nothing here is ever queued for deletion.
   torrent's own path, and check it against the Archive's MD5.
 - **Encoding** happens off the Pi, on the Mac, with HandBrakeCLI: one file
   per DVD title, letterbox bars auto-cropped, anamorphic preserved,
-  telecine/interlacing handled, H.264 (RF 20, ~1.5–2 Mbps), stereo AAC
+  telecine/interlacing handled, H.264 (x264 slow, RF 22 with light
+  `hqdn3d` denoise, ~2.5 Mbps, about 2 GB per issue; RF 20 came out at
+  ~3.8 Mbps and looked the same on a side-by-side frame), stereo AAC
   160 kbps. DVD subtitle tracks are kept as selectable tracks and empty ones
   dropped. Episode titles, directors and plots come from the issue's
   booklet as NFO files beside each video. Output lands in the Inbox at
