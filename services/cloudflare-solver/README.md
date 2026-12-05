@@ -7,6 +7,43 @@ deployed and confirmed working against a real Cloudflare-protected tracker
 switched to one that doesn't require Cloudflare bypass — but proven
 functional and left in place for whichever indexer needs it next.
 
+## Current use and limits (2026-12-05)
+
+- **Wired, but idle.** Prowlarr's FlareSolverr-type proxy points here, and
+  both indexers (LimeTorrents, The Pirate Bay) carry its `flaresolverr` tag.
+  Prowlarr only calls the solver when a response is a Cloudflare challenge;
+  every real search logs "CF Protection not detected". Since 2026-09-14 the
+  solver's only traffic has been Prowlarr's proxy health check
+  (`prowlarr.servarr.com/v1/ping`, about every 6 h).
+- **Partial bypass today.** One-time test on 2026-12-05: `nowsecure.nl`
+  passed (a `cf_clearance` cookie in 7 s);
+  `scrapingcourse.com/cloudflare-challenge` failed (still "Just a moment…",
+  HTTP 403, after 22 s). The upstream project's last change was 2025-06 and
+  its open issue #3 reports the bypass no longer working. If an indexer
+  starts needing Cloudflare bypass and this fails, look at Byparr (an
+  actively maintained FlareSolverr replacement) rather than FlareSolverr.
+
+## Chromium leak and the reaper
+
+The solver starts one Chromium per request and calls `page.quit()`, but the
+browser survives. By 2026-12-05 the health-check pings alone had left 247
+Chromium processes (22 browsers, oldest 15 days) and the container used
+1.6-1.9 GB. [reap-chromium.sh](reap-chromium.sh) kills Chromium processes
+inside the container that are older than 10 minutes (a solve takes ~17 s),
+SIGKILLing anything that ignores SIGTERM. First run: 1.64 GiB -> 188 MiB.
+
+It runs hourly from austin's crontab on `overmind-01` (no sudo needed;
+austin is in the `docker` group):
+
+```text
+17 * * * * /opt/overmind/services/cloudflare-solver/reap-chromium.sh >> /var/lib/overmind/cloudflare-solver/reap.log 2>&1
+```
+
+- Check: `crontab -l`, `tail /var/lib/overmind/cloudflare-solver/reap.log`,
+  `docker stats --no-stream cloudflare-solver` (expect ~200 MB, not GBs).
+- Dry run: `reap-chromium.sh --dry-run`.
+- Rollback: remove the crontab line. The container itself is unchanged.
+
 ## Selected implementation: `simple-cloudflare-solver`, not FlareSolverr
 
 Originally `flaresolverr/flaresolverr`. Swapped after FlareSolverr consistently
