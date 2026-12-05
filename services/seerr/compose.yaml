@@ -3,7 +3,7 @@ services:
     # Verified: ghcr.io/seerr-team/seerr publishes linux/amd64 + arm64.
     # Pinned by stable version tag and immutable digest — resolve a fresh
     # digest before actually deploying, don't reuse this one verbatim.
-    image: ghcr.io/seerr-team/seerr:v3.0.1@sha256:1b5fc1ea825631d9d165364472663b817a4c58ef6aa1013f58d82c1570d7c866
+    image: ghcr.io/seerr-team/seerr:v3.5.2@sha256:aadee014b40e28cf9aa4928bc9d1183a6eb08f8c44d543cddc9efdcb16549be2
     container_name: seerr
     init: true
     env_file:

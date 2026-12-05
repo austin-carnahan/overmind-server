@@ -12,8 +12,8 @@ Jellyseerr ("created to deliver an excellent request management solution for
 Plex, Jellyfin and Emby users," per its own docs), confirmed `linux/amd64`
 + `arm64`, signed images with an SBOM.
 
-Pinned `v3.0.1` + digest — resolve a fresh digest before actually
-deploying. Config lives at `/var/lib/overmind/seerr/config`, SSD-backed. Runs
+Pinned `v3.5.2` + digest (upgraded from `v3.0.1` on 2026-12-05) — resolve a fresh digest for the next
+upgrade. Config lives at `/var/lib/overmind/seerr/config`, SSD-backed. Runs
 as the image's built-in `node` user (UID 1000) — no PUID/PGID env vars, just
 matches `austin`'s UID directly. `security_opt`/`cap_drop` match the
 project's own documented compose example, not something added here.
