@@ -38,3 +38,44 @@ published port. Credentials are whatever was set in Transmission's
 `settings.json`.
 
 Automatic imports must not bypass the [ingestion gate](../ingestion/README.md).
+
+## Quality profile and size limits
+
+Profile **Default** (id 6, the one Seerr requests use) allows SDTV through
+1080p (DVD, HDTV, WEB-DL, WEBRip, Bluray-720p, Bluray-1080p); no Remux, no
+2160p, no BR-DISK. Every 720p and 1080p quality is capped at **38 MB/min**
+(preferred 15), about 3.8 GB for a 100-minute film. Profile 8, "Early
+Release - Temporary", is separate and unchanged.
+
+**Bluray-1080p allowed since 2026-12-05**, matching
+[Sonarr's 2026-11-29 change](../sonarr/README.md#quality-profile-and-size-limits).
+It had been left out of the profile, and its own size limit was unlimited.
+Now it has the same 38 MB/min cap as the other 1080p qualities, so large
+Bluray encodes are still rejected and compact ones get through. Found while
+checking Wild Mountain Thyme, which had 26 copies rejected as "not wanted in
+profile"; its re-search then grabbed a Bluray-1080p copy.
+
+Rollback: the previous profile and quality definitions were saved on
+`overmind-01` in `~/radarr-backup-20261205-131553/` (`qualityprofile-6.json`,
+`qualitydefinition.json`). PUT them back to `/api/v3/qualityprofile/6` and
+`/api/v3/qualitydefinition/<id>`, or untick Bluray-1080p in Settings ›
+Profiles › Default.
+
+Verify: Settings › Quality shows Bluray-1080p max 38; an interactive search
+for an older film shows Bluray-1080p copies under the cap as approved.
+
+## Removing a download: use Radarr, not Transmission
+
+Radarr searches for a movie when it's added and when a download fails.
+After that it only watches RSS feeds for **new** releases. If a download is
+removed in Transmission directly, Radarr never learns it failed: the movie
+sits monitored with no file and is never searched again. Wild Mountain
+Thyme waited from 2026-11-27 to 2026-12-05 that way, after its torrent was
+removed in Transmission.
+
+Remove downloads from **Activity › Queue** in Radarr (or Sonarr) instead,
+with "Blocklist release" and "Search for replacement" ticked.
+[Cleanuparr](../cleanuparr/README.md), once its dry run ends, does the same
+for stalled and failed downloads automatically. A title already stuck this
+way needs a manual search (the movie's **Search** button), or the help
+desk's re-search once Stage 3 lands.
