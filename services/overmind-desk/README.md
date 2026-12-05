@@ -46,7 +46,7 @@ a reason); `"escalate": true` means the design says to pass it on.
 | `refresh_metadata` | Re-fetch one Jellyfin item's details and images (never a rematch) | Once per item per 15 min |
 | `research` | Arr search for a monitored, missing movie, season or show; reports the search result and any download it started | Once per title per 30 min |
 | `promote_early_release` | Moves a monitored movie from Early Release to Default, then searches: once a digital or disc date has passed, or with `proper_copy_out=true` only if a live search shows a copy Default accepts. Never the other way | Once per movie per 30 min, shared with `research` |
-| `propose_download` | Files a download proposal for a requested title: a copy from `why_nothing_qualifies`' `candidates`, or a web magnet with its page. Downloads nothing; the operator approves on the server | One pending per title, 20 in total |
+| `propose_download` | Files a download proposal for a requested title: a copy from `why_nothing_qualifies`' `candidates`, or a web magnet or .torrent link with its page. Downloads nothing; the operator approves on the server | One pending per title, 20 in total |
 | `proposal_status` | Whether a title's proposal is waiting, approved or declined (with the reason) | — |
 | `subtitle_search` | Bazarr search-missing for a movie or a whole show; skipped if nothing is missing; reports what's still missing | Once per title per 30 min |
 | `retry_request` | Seerr retry of a *failed* request; reports its new state | Once per request per hour |
@@ -63,9 +63,9 @@ restart for six (`svc.py` must list the same). Sonarr, Radarr, Prowlarr and Baza
 check, so for those "working" comes from `/ping` and their health API.
 
 Approving (`proposals.py`): a copy from the Arr's own indexers is grabbed by
-the Arr (`POST release`, its "download anyway"); a web magnet is pushed
+the Arr (`POST release`, its "download anyway"); a web link is pushed
 (`POST release/push`) and grabbed if the Arr accepts it. `--force` adds a
-refused magnet to Transmission with the Arr's download-client label, so the
+refused link to Transmission with the Arr's download-client label, so the
 Arr still sees and imports it. Nothing in the MCP tools adds torrents.
 
 ## Install / update

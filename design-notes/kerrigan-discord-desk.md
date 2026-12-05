@@ -229,7 +229,7 @@ ask the admin to approve it:
   being blocked.
 - **The proposal** (`propose_download`): the title (it must already be
   requested and in Sonarr/Radarr, so the Arr can import it), the source, the
-  exact release name, and for a web copy the magnet and the page, plus size,
+  exact release name, and for a web copy the magnet or .torrent link and the page, plus size,
   seeders, quality, why the normal search missed it, her notes, and who
   asked. Stored in `/var/lib/overmind/desk/proposals.jsonl`. One pending per
   title, at most 20 pending.
@@ -240,7 +240,7 @@ ask the admin to approve it:
   or `decline <id> "reason"`. Approving uses the normal pipeline:
   - a copy from our indexers: the Arr grabs it, as its own "download
     anyway" button does;
-  - a web magnet: pushed to the Arr, which grabs it if its rules accept it.
+  - a web link (magnet or .torrent): pushed to the Arr, which grabs it if its rules accept it.
     If they don't, `--force` adds it to Transmission under the Arr's own
     label, so the Arr still tracks and imports it (or lists it for a manual
     import if it can't match the name).

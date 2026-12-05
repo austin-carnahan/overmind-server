@@ -68,14 +68,14 @@ or none of them have it.
    candidate.
 3. **Then the web**, when no candidate fits or our sources have nothing:
    `web_search` for the title, year and "1080p torrent" (or the season), and
-   `web_fetch` the most promising pages for the magnet link and details.
+   `web_fetch` the most promising pages for the magnet or .torrent link and details.
    Prefer well-known sites, plenty of seeders, a sensible size (roughly 1-4
    GB for a 1080p movie, 0.3-1.5 GB an episode), and a release name with
    the right title and year. Be suspicious of a "1080p WEB-DL" posted before
    the movie is out on digital, tiny or huge sizes for the quality, archives
    or `.exe` files in the file list, and comments calling it fake.
 4. **File it** with `propose_download`: `source` `indexer` (the release name
-   exactly as listed) or `web` (the magnet, the page, and the size, seeders
+   exactly as listed) or `web` (the magnet or .torrent link, the page, and the size, seeders
    and quality the page shows), why the normal search missed it, and in
    `notes` anything the admin should weigh. One proposal per title.
 5. **Post in the channel**, mentioning the admin (USER.md has how), with the

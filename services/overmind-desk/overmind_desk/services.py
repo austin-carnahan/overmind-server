@@ -176,13 +176,13 @@ class Clients:
         self._write(f"{svc.url}/api/v3/release", {"X-Api-Key": svc.key}, "POST",
                     {"guid": guid, "indexerId": int(indexer_id)})
 
-    def arr_push(self, name: str, title: str, magnet: str) -> list:
+    def arr_push(self, name: str, title: str, link: str) -> list:
         """Offer a release from outside the Arr's indexers; it decides, and grabs it if it's acceptable."""
         svc = getattr(self.cfg, name)
         status, data, _ = request(f"{svc.url}/api/v3/release/push", headers={"X-Api-Key": svc.key},
                                   method="POST", timeout=max(self.t, 60),
-                                  body={"title": title, "downloadUrl": magnet, "magnetUrl": magnet,
-                                        "protocol": "torrent",
+                                  body={"title": title, "downloadUrl": link, "protocol": "torrent",
+                                        **({"magnetUrl": link} if link.startswith("magnet:") else {}),
                                         "publishDate": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
         if not 200 <= status < 300:
             raise ServiceError(f"HTTP {status}")

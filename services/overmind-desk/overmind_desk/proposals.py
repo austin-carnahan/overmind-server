@@ -6,8 +6,8 @@ approves or declines them on the server, never in Discord.
   overmind-desk decline <id> [reason]
 
 Approving goes through the normal pipeline: the Arr grabs the copy (a forced
-grab of a release its own indexers found, or a push of a magnet found on the
-web), Transmission downloads it behind the VPN, and the Arr imports it with
+grab of a release its own indexers found, or a push of a magnet or .torrent
+link found on the web), Transmission downloads it behind the VPN, and the Arr imports it with
 its usual checks. A pushed magnet the Arr turns down is only added with
 --force, to Transmission under the Arr's own label, so the Arr still tracks
 and imports it. One JSON object per line in <state>/proposals.jsonl; a
@@ -30,11 +30,14 @@ TOO_BIG = re.compile(r"(?i)(?<![a-z0-9])(2160p|4k|uhd|remux)(?![a-z0-9])")
 MAGNET = re.compile(r"^magnet:\?\S*xt=urn:btih:([0-9a-fA-F]{40}|[A-Za-z2-7]{32})(?![0-9A-Za-z])")
 
 
-def check_magnet(magnet: str) -> str:
-    """'' if it's a usable BitTorrent magnet link, else what's wrong with it."""
-    if len(magnet) > 4000 or not MAGNET.match(magnet.strip()):
-        return "That isn't a BitTorrent magnet link (it should start magnet:?xt=urn:btih:)."
-    return ""
+def check_link(link: str) -> str:
+    """'' if it's a BitTorrent magnet link or an https link to a .torrent file, else what's wrong."""
+    link = link.strip()
+    if len(link) > 4000:
+        return "That link is too long."
+    if MAGNET.match(link) or re.match(r"^https://[^\s/]+/\S+$", link):
+        return ""
+    return "Give a magnet link (magnet:?xt=urn:btih:...) or an https link to the .torrent file."
 
 
 class Proposals:
@@ -131,18 +134,18 @@ def approve(c, props: Proposals, pid: str, force: bool = False) -> str:
         c.arr_grab(arr, rel["guid"], rel["indexerId"])
         props.decide(pid, "approved", how=f"{arr} grabbed it from {rel.get('indexer', 'its indexer')}")
         return f"approved: {arr} grabbed {p['release_title']!r}; follow it in {arr}'s Activity › Queue"
-    decisions = c.arr_push(arr, p["release_title"], p["magnet"])
+    decisions = c.arr_push(arr, p["release_title"], p["link"])
     d = decisions[0] if decisions else {}
     if d.get("approved"):
         props.decide(pid, "approved", how=f"pushed to {arr}, which accepted it")
-        return f"approved: {arr} accepted the pushed magnet and sent it to Transmission"
+        return f"approved: {arr} accepted the pushed link and sent it to Transmission"
     reasons = [r if isinstance(r, str) else r.get("reason", "") for r in d.get("rejections") or []]
     if not force:
-        return (f"{arr} turned the pushed magnet down: {'; '.join(reasons) or 'no reason given'}. Nothing changed. "
+        return (f"{arr} turned the pushed link down: {'; '.join(reasons) or 'no reason given'}. Nothing changed. "
                 f"Re-run with --force to add it to Transmission under {arr}'s label anyway "
                 f"({arr} then imports it if it recognises the name).")
     label = _download_label(c, arr)
-    c.transmission("torrent-add", {"filename": p["magnet"], "labels": [label]})
+    c.transmission("torrent-add", {"filename": p["link"], "labels": [label]})
     props.decide(pid, "approved", how=f"added to Transmission with the {label!r} label (forced)")
     return (f"approved (forced): added to Transmission with the {label!r} label. If {arr} can't match the name, "
             f"it shows in {arr}'s Activity › Queue for a manual import.")
@@ -158,8 +161,8 @@ def _show(p: dict) -> str:
              f"  missed because: {p.get('why_missed')}"]
     if p.get("notes"):
         lines.append(f"  notes:    {p['notes']}")
-    if p.get("magnet"):
-        lines.append(f"  magnet:   {p['magnet'][:120]}{'…' if len(p['magnet']) > 120 else ''}")
+    if p.get("link"):
+        lines.append(f"  link:     {p['link'][:120]}{'…' if len(p['link']) > 120 else ''}")
     if p.get("decided"):
         lines.append(f"  decided:  {p['decided']} {p.get('how') or p.get('reason') or ''}")
     return "\n".join(lines)

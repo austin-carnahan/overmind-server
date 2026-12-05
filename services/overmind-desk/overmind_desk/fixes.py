@@ -434,13 +434,13 @@ def restart_service(c: Clients, service: str, confirm: bool, restarts: RestartLo
 
 
 def propose_download(c: Clients, props, title: str, source: str, release_title: str, why_missed: str,
-                     year: int | None = None, season: int | None = None, magnet: str = "", page_url: str = "",
+                     year: int | None = None, season: int | None = None, link: str = "", page_url: str = "",
                      size_gb: float | None = None, seeders: int | None = None, quality: str = "", notes: str = "",
                      asked_by: str = "") -> dict:
-    from .proposals import TOO_BIG, check_magnet
+    from .proposals import TOO_BIG, check_link
     if source not in ("indexer", "web"):
         return {"done": False, "reason": "source must be 'indexer' (a copy from why_nothing_qualifies' candidates) "
-                                         "or 'web' (a magnet link you found)."}
+                                         "or 'web' (a magnet or .torrent link you found)."}
     target = arr_target(c, title, year)
     if not target:
         return {"done": False, "reason": "It has to be requested in Seerr first (and approved), so Sonarr or Radarr "
@@ -456,14 +456,14 @@ def propose_download(c: Clients, props, title: str, source: str, release_title: 
     if name == "sonarr" and season is None:
         return {"done": False, "reason": "For a show, say which season the copy is for."}
     if source == "web":
-        bad = check_magnet(magnet)
+        bad = check_link(link)
         if bad:
             return {"done": False, "reason": bad}
         if not page_url.startswith(("https://", "http://")):
             return {"done": False, "reason": "Give the page where you found it (page_url), so the admin can check it."}
     rec = props.add({"title": _label(item), "arr": name, "arr_id": item["id"],
                      "season": season if name == "sonarr" else None, "source": source,
-                     "release_title": release_title.strip(), "magnet": magnet.strip() if source == "web" else "",
+                     "release_title": release_title.strip(), "link": link.strip() if source == "web" else "",
                      "page_url": page_url if source == "web" else "", "size_gb": size_gb, "seeders": seeders,
                      "quality": quality, "why_missed": why_missed, "notes": notes, "asked_by": asked_by})
     if isinstance(rec, str):

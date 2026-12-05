@@ -199,19 +199,19 @@ def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=
 
     @mcp.tool
     def propose_download(title: str, source: str, release_title: str, why_missed: str, year: int | None = None,
-                         season: int | None = None, magnet: str = "", page_url: str = "", size_gb: float | None = None,
+                         season: int | None = None, link: str = "", page_url: str = "", size_gb: float | None = None,
                          seeders: int | None = None, quality: str = "", notes: str = "", asked_by: str = "") -> dict:
         """Ask the admin to approve downloading a specific copy the normal search missed or turned down.
         The title must already be requested in Seerr (so Sonarr/Radarr can import it). source='indexer': a
-        copy from why_nothing_qualifies' candidates (release_title exactly as listed). source='web': a magnet
-        link you found on the web, with page_url, and the size, seeders and quality the page shows. For a show,
+        copy from why_nothing_qualifies' candidates (release_title exactly as listed). source='web': link is
+        a magnet link or an https link to the .torrent file you found, with page_url, and the size, seeders and quality the page shows. For a show,
         give the season. why_missed: why the normal search didn't get it. notes: anything the admin should
         weigh (uploader, comments, file list). No 4K or Remux. Nothing downloads until the admin approves on
         the server. Then mention the admin in the channel."""
         args = {"title": title, "source": source, "release_title": release_title, "year": year, "season": season,
                 "page_url": page_url, "asked_by": asked_by}
         return run("propose_download", args, lambda: fixes.propose_download(
-            clients, proposals, title[:200], source, release_title[:300], why_missed, year, season, magnet,
+            clients, proposals, title[:200], source, release_title[:300], why_missed, year, season, link,
             page_url[:500], size_gb, seeders, quality[:50], notes, asked_by[:200]))
 
     @mcp.tool
