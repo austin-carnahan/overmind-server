@@ -20,4 +20,7 @@ services:
       # transcoding is deliberately tested (see AGENTS.md).
       - ${MOVIES_ROOT}:/media/movies:ro
       - ${TV_ROOT}:/media/tv:ro
+      # Hand-curated shorts (Wholphin etc.): no Arr app or Maintainerr rule
+      # covers this library. See README "Shorts library".
+      - ${SHORTS_ROOT}:/media/shorts:ro
     restart: unless-stopped

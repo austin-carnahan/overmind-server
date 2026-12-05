@@ -22,6 +22,40 @@ Pi by default).
 WebUI on `8096`, reachable only over Tailscale like everything else on this
 host — never port-forwarded.
 
+## Shorts library
+
+A third library, **Shorts**, holds hand-curated short films: first the
+Wholphin DVD magazine (McSweeney's, 15 issues, 2005–2012). It is mounted
+read-only at `/media/shorts` from `SHORTS_ROOT` (`/mnt/library/shorts`).
+No Arr app manages it and both Maintainerr rule groups target only the
+Movies and Shows libraries, so nothing here is ever queued for deletion.
+
+- **Library type: Shows.** Each magazine is a series, each issue a season,
+  each film an episode, so issues browse as seasons and Next Up works:
+  `Wholphin (2005)/Season 01/Wholphin (2005) - S01E03 - <film>.mkv`;
+  bonus discs and extras go in `Season 00`.
+- **Internet metadata off** for this library. TMDb/TVDB don't list most of
+  these films and would mismatch them; titles come from the file names and
+  the season posters from the disc covers.
+- **Acquisition.** Add the Internet Archive torrent by hand in Transmission
+  with the `manual` label and fetch only the DVD image, booklet and
+  index (the Archive's low-res MP4 derivatives are letterboxed into 4:3 at
+  ~630 kbps). `manual` is matched by neither Radarr nor Sonarr, and
+  Cleanuparr's blocker and stall rules act only on Arr queue items.
+  Transmission doesn't escape `#` in web-seed URLs, so files named like
+  `Wholphin #1.ISO` 404 from the Archive's web seeds. For those, stop the
+  torrent, fetch the file over HTTPS from inside the `transmission`
+  container (as user `abc`, so it egresses through gluetun) into the
+  torrent's own path, and check it against the Archive's MD5.
+- **Encoding** happens off the Pi, on the Mac, with HandBrakeCLI: one file
+  per DVD title, letterbox bars auto-cropped, anamorphic preserved,
+  telecine/interlacing handled, H.264 (RF 20, ~1.5–2 Mbps), stereo AAC
+  160 kbps. DVD subtitle tracks are kept as selectable tracks and empty ones
+  dropped. Episode titles, directors and plots come from the issue's
+  booklet as NFO files beside each video. Output lands in the Inbox at
+  `/var/spool/overmind/media/shorts/`, is probed, then copied into
+  `SHORTS_ROOT`. The DVD image can go once the issue is verified in Jellyfin.
+
 ## Still to verify before real use
 
 Confirm accounts/watch-history database survives a container restart at its

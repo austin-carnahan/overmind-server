@@ -20,6 +20,10 @@ universal loading dock, drained by Overmind into the appropriate destination.
 /mnt/library/                     # sibling passive archive
   movies/
   tv/
+  shorts/                         # hand-curated short films (e.g. the
+                                   # Wholphin DVD magazine), outside every
+                                   # Arr app and Maintainerr rule; see
+                                   # services/jellyfin
   music/                          # when needed
   romsets/                        # Client-facing tier: further curated down
                                    # to a small browsable/playable set from
@@ -41,6 +45,7 @@ universal loading dock, drained by Overmind into the appropriate destination.
     movies/                       # route on arrival path; pending-review/
     tv/                           # quarantine is a state within these
     romsets/                      # folders, not a separate directory
+    shorts/                       # encoded short films awaiting probe
     music/                        # when needed
 ```
 
