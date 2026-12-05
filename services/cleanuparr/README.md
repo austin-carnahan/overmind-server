@@ -60,22 +60,54 @@ are for you, in the browser:
 2. **Arr apps:** add Sonarr and Radarr with the URLs and API keys above.
 3. **Download client:** Transmission, with the URL and login above. Run its
    Test.
-4. **Malware Blocker:** on for Sonarr and Radarr with the project's hosted
-   blocklist; "Delete if all files blocked".
+4. **Malware Blocker:** on for Sonarr and Radarr, both pointing at the
+   project's hosted blocklist `https://cleanuparr.pages.dev/static/blacklist`
+   (type Blacklist; covers `.exe`, `.zipx`, `.7z`, `.lnk`, archives and
+   more). "Delete if any file blocked" stays off: a torrent is removed only
+   when *every* file is blocked; otherwise the bad files are just unselected.
+   Schedule: once a minute (see Schedules below).
 5. **Queue Cleaner → Failed imports:** max strikes 3, include patterns
-   `executable`, `dangerous`, `No files found are eligible for import`,
-   `Invalid video file`. **Stalled:** max strikes 3.
+   `executable file`, `potentially dangerous file`, `archive file`,
+   `No files found are eligible for import`; skip if not found in client.
+   **Stall rule "stalled":** max strikes 48 (about 4 h of no progress at the
+   5-minute interval), reset strikes on progress of at least 10 MB, public and
+   private, 0–100 %. Deliberately forgiving: hard-to-find older or newer
+   releases can take hours to find peers. **Downloading metadata:** max
+   strikes 48 too, for magnets that never find a peer.
 6. **Download Cleaner:** orphaned files only (scan `/downloads/complete`,
-   min age 24 h). Seeding rules off.
+   exclude `Minerva_Myrient`, orphan folder `/downloads/orphaned`, min age
+   24 h, purge after: empty during the dry run). Seeding rules off.
+7. **Blacklist Sync: off.** It would push one blocklist into Transmission
+   itself, for torrents added outside the Arr apps. Everything here comes
+   through Sonarr/Radarr, which the Malware Blocker already covers.
+8. **Seeker:** replacement search on (after Cleanuparr removes a download it
+   asks the Arr app to search again, spaced 10 minutes apart); proactive
+   search off, since Sonarr/Radarr already search for missing items.
 
 Then watch **Events/Logs** for a week of real downloads: every "would
 remove" entry should be something we'd actually want removed.
+
+### Schedules
+
+Cleanuparr uses Quartz cron, whose **first field is seconds**:
+`0/5 * * ? * * *` is every 5 *seconds*, not minutes. That was the Malware
+Blocker's default; on the Pi we run it every minute instead, which still
+catches a new torrent's files long before they finish downloading.
+
+| Job | Schedule |
+| --- | --- |
+| Malware Blocker | every 1 min (blocklist re-fetched every 5 min) |
+| Queue Cleaner | every 5 min |
+| Download Cleaner | hourly |
 
 ## Going live (after the dry-run review)
 
 1. Turn Dry Run off.
 2. Change the mount to `/mnt/downloads:/downloads` (read-write) and
    `docker compose -f /opt/overmind/services/compose.yaml up -d cleanuparr`.
+3. Once orphan moves look right, set Download Cleaner → Orphaned files →
+   purge after **720 h** (30 days), so `/downloads/orphaned` doesn't grow
+   forever but anything moved by mistake can still be recovered for a month.
 
 ## Verify
 
