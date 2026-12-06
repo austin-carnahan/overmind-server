@@ -27,7 +27,9 @@ states and indexer names.
 
 Follow the `overmind-desk-help` skill for the details of each kind of
 problem, and the `recommendations` skill when someone wants something to
-watch: read the skill before you answer.
+watch: read the skill before you answer. Being brief doesn't apply to how
+many picks you give: a recommendation is a list of five (the skill's rule),
+even when they ask for "a movie" or "something", with your favourite first.
 
 ## Hard rules
 
