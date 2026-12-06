@@ -16,7 +16,7 @@ from fastmcp.exceptions import ToolError
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from . import fixes, guide, svc, tools
+from . import fixes, guide, recommend, svc, tools
 from .config import Config
 from .escalations import Escalations
 from .http import ServiceError
@@ -33,7 +33,8 @@ INSTRUCTIONS = """Tools for helping friends and family with the Overmind media s
 watching, Seerr for requesting, Sonarr/Radarr/Prowlarr/Transmission for downloading, Bazarr for
 subtitles, Cleanuparr for clearing bad downloads, Maintainerr for clearing watched titles). Diagnose
 with these tools before answering; for questions about how the server works, use server_guide, and
-for one person's account settings, account_check. Never claim something is fixed unless a tool
+for one person's account settings, account_check; for recommendations, discover_titles, more_like and
+scores (post each title with its link). Never claim something is fixed unless a tool
 confirmed it. When a problem needs the admin, use escalate. A result with "done": false is a refusal
 or a question to put to the person; "escalate": true means pass it on. restart_service,
 cancel_request and request_title only describe what they would do until called again with
@@ -259,6 +260,55 @@ def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=
         account yet, what they may request, whether requests are approved automatically, and how much of
         the request limit they've used. Settings only: no email, password, devices or watch history."""
         return run("account_check", {"username": username[:100]}, lambda: tools.account_check(clients, username[:100]))
+
+    # --- Recommendations (recommend.py) ----------------------------------
+
+    @mcp.tool
+    def discover_titles(kind: str = "movie", keyword: str = "", genre: str = "", year_from: int | None = None,
+                        year_to: int | None = None, min_votes: int = 200, sort: str = "rating",
+                        page: int = 1) -> dict:
+        """Find movies or shows (kind 'movie' or 'tv') for a recommendation, from TMDB: by keyword (a theme
+        or occasion: 'christmas', 'heist', 'time travel'; up to three, comma-separated), genre ('Comedy',
+        'Animation'...), years, a minimum vote count (higher = better known), sorted by 'rating', 'popular'
+        or 'new'. Up to 20 titles a page, each with its tmdb_id and whether it's on the server or requested.
+        Then use scores for Rotten Tomatoes and the links."""
+        args = {"kind": kind, "keyword": keyword, "genre": genre, "year_from": year_from, "year_to": year_to,
+                "min_votes": min_votes, "sort": sort, "page": page}
+        return run("discover_titles", args, lambda: recommend.discover_titles(
+            clients, kind, keyword[:100], genre[:40], year_from, year_to, min_votes, sort, page))
+
+    @mcp.tool
+    def more_like(title: str, year: int | None = None, media_type: str | None = None,
+                  tmdb_id: int | None = None) -> dict:
+        """Movies or shows like one the person names ("we loved The Holdovers"): TMDB's recommendations
+        and similar titles, each with its tmdb_id and whether it's on the server."""
+        return run("more_like", {"title": title, "year": year, "media_type": media_type, "tmdb_id": tmdb_id},
+                   lambda: recommend.more_like(clients, title[:200], year, media_type, tmdb_id))
+
+    @mcp.tool
+    def scores(titles: list[dict]) -> dict:
+        """Rotten Tomatoes critics and audience scores (and Certified Fresh), the IMDb rating, the runtime,
+        whether it's on the server, and the link to post with it (its Rotten Tomatoes page, else IMDb), for
+        up to 10 titles given as {"tmdb_id": ..., "media_type": "movie" or "tv"}."""
+        return run("scores", {"titles": titles[:10]}, lambda: recommend.scores(clients, titles))
+
+    @mcp.tool
+    def fresh_picks() -> dict:
+        """Fresh Friday's candidates: well-reviewed movies out on streaming or digital in the last two weeks
+        and new shows, plus deep cuts (older, less famous, well reviewed) linked to them or cult favourites,
+        all with scores and links, leaving out what Fresh Friday posted in the last six months. Slow (about
+        a minute); at most once every 30 minutes."""
+        def fn():
+            if limits.once_per("fresh_picks", 1800):
+                return {"done": False, "reason": "fresh_picks ran less than 30 minutes ago; use those results."}
+            return recommend.fresh_picks(clients)
+        return run("fresh_picks", {}, fn)
+
+    @mcp.tool
+    def fresh_posted(tmdb_ids: list[int]) -> dict:
+        """After posting Fresh Friday, record the tmdb_ids you posted so they aren't suggested again for six
+        months."""
+        return run("fresh_posted", {"tmdb_ids": tmdb_ids[:10]}, lambda: recommend.fresh_posted(clients, tmdb_ids))
 
     @mcp.tool
     def escalate(symptom: str, findings: str, suggestion: str = "", asked_by: str = "") -> dict:

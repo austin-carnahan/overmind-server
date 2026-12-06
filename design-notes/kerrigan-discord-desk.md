@@ -145,6 +145,7 @@ Common cases she should handle well:
 | Remote access | Whether Jellyfin can be reached the way people reach it from outside ([below](#remote-access)) |
 | Playback advice | General guidance: client, quality setting, direct play |
 | Account settings | One account's settings by Jellyfin username (`account_check`, since 2026-12-06): Jellyfin working/locked/disabled, password set, signed in before, libraries, remote access and streaming cap, video conversion, default audio and subtitle preferences; Seerr account made yet (or made on first sign-in, with the default permissions), what it may request, automatic approval, profile choice, request-limit use. Never email, password, devices, addresses, watch history, sign-in dates or what anyone requested |
+| Recommendations | TMDB discovery by theme, genre and years, related titles, Rotten Tomatoes/IMDb scores and links, all through Seerr (`discover_titles`, `more_like`, `scores`; since 2026-12-06, [below](#recommendations-and-fresh-friday)) |
 | How the server works | The pinned start-here post, rendered with the live settings, and those settings: deletion rules, Leaving Soon days, request limits, subtitle languages (`server_guide`; [below](#the-pinned-post-follows-the-live-settings)) |
 
 ### Fix
@@ -245,6 +246,38 @@ Seerr account instead of asking for anyone's username.
   which. Shows need named seasons, and seasons already requested or on the
   server are left out. Early Release only for a movie that's in theaters
   and not yet out on digital or disc. No 4K.
+
+### Recommendations and Fresh Friday
+
+Added 2026-12-06. The admin chose a curated taste for Kerrigan over
+personal recommendations from anyone's watch history: her taste lives in
+the `recommendations` skill (principles, a five-pick shape, trusted
+second opinions, and "house notes" of lists the admin loved), and the
+admin grows it by editing that file.
+
+- **Data, no new keys.** Seerr already proxies TMDB: `discover/movies|tv`
+  (keywords, genres, years, vote counts), `movie|tv/{id}/recommendations`
+  and `/similar`, and Rotten Tomatoes/IMDb scores (`movie/{id}/ratingscombined`,
+  `tv/{id}/ratings`). Seerr gets Rotten Tomatoes through an unofficial
+  route; if it breaks, `scores` returns no RT score and IMDb links.
+- **Links.** Every posted title carries its Rotten Tomatoes page, else its
+  IMDb page. The redactor lets exactly those URL shapes through (a title
+  page on either site), nothing else from them.
+- **Fresh Friday.** An OpenClaw automation runs her each Friday at 10:00
+  Central in an isolated session and posts her reply to the channel.
+  `fresh_picks` gathers: movies out on streaming or digital in the last 14
+  days (a proper copy exists, so every pick can be downloaded) with good
+  scores, new shows, and deep cuts: titles at least 15 years old with
+  100-4,000 TMDB votes (known, not famous) and good scores, from TMDB's
+  recommendations for the week's new picks or from TMDB's "cult film"
+  keyword, rotating weekly. She posts 3 new and 1-2 deep cuts, then
+  `fresh_posted` records them in `fresh.json` so nothing repeats for 26
+  weeks. People reply "@Kerrigan get 1 and 4"; that's `request_title`.
+- **Skills need `read`.** OpenClaw loads a skill by having the agent read
+  its `SKILL.md`, and she had no file tools, so until 2026-12-06 she never
+  saw her help skill either. She now has `read` only, limited to her
+  workspace (`tools.fs.workspaceOnly`); reads elsewhere fail with "Path
+  escapes sandbox root" (tested). Write, edit and patch stay denied.
 
 ### Download proposals: what the pipeline missed
 

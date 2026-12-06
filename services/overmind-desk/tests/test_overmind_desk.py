@@ -262,7 +262,8 @@ class DeskTest(DeskBase):
             "storage_level", "remote_access_check", "cleanuparr_recent", "escalate",
             "refresh_library", "refresh_metadata", "research", "subtitle_search", "retry_request",
             "cancel_request", "restart_service", "promote_early_release", "propose_download",
-            "proposal_status", "server_guide", "account_check", "request_title"]))
+            "proposal_status", "server_guide", "account_check", "request_title", "discover_titles", "more_like",
+            "scores", "fresh_picks", "fresh_posted"]))
 
     def test_service_health(self):
         r = self.call("service_health")
@@ -838,6 +839,92 @@ class RequestTest(FixBase):
         self.assertTrue(r["escalate"])
 
 
+def _days_ago(n):
+    import datetime as dt
+    return (dt.date.today() - dt.timedelta(days=n)).isoformat()
+
+
+FRESH = {"id": 1001, "title": "Fresh One", "releaseDate": "2026-09-01", "voteAverage": 7.5, "voteCount": 300,
+         "overview": "A new one."}
+STALE = {"id": 1002, "title": "Stale", "releaseDate": "2026-08-01", "voteAverage": 7.9, "voteCount": 900}
+CULT = {"id": 2001, "title": "Cult Gem", "releaseDate": "1985-05-01", "voteAverage": 7.8, "voteCount": 900,
+        "overview": "Odd and great."}
+FAMOUS = {"id": 2002, "title": "Too Famous", "releaseDate": "1994-01-01", "voteAverage": 8.5, "voteCount": 30000}
+
+
+class RecommendTest(FixBase):
+    """discover_titles, more_like, scores (links survive redaction, IMDb fallback), Fresh Friday's
+    candidates (new = out at home in the last two weeks; deep cuts old, known-but-not-famous, well
+    reviewed), the posted record, and fresh_picks' limit."""
+
+    def setUp(self):
+        super().setUp()
+        rt = "https://www.rottentomatoes.com/m/fresh_one"
+        ROUTES.update({
+            "/seerr/api/v1/search/keyword": (200, {"results": [{"id": 207317, "name": "christmas"}]}),
+            "/seerr/api/v1/genres/movie": (200, [{"id": 16, "name": "Animation"}]),
+            "/seerr/api/v1/discover/movies": (200, {"results": [FRESH, STALE, {**CULT, "mediaInfo": {"status": 5}},
+                                                                CULT]}),
+            "/seerr/api/v1/discover/tv": (200, {"results": [
+                {"id": 3001, "name": "New Show", "firstAirDate": _days_ago(10), "voteAverage": 8.0}]}),
+            "/seerr/api/v1/movie/1001": (200, {"title": "Fresh One", "releaseDate": "2026-09-01", "runtime": 101,
+                                               "imdbId": "tt1000001", "releases": {"results": [{"iso_3166_1": "US",
+                                               "release_dates": [{"type": 3, "release_date": "2026-09-01T00:00Z"},
+                                                                 {"type": 4, "release_date": _days_ago(5) + "T00:00Z"}]}]}}),
+            "/seerr/api/v1/movie/1002": (200, {"title": "Stale", "releases": {"results": [{"iso_3166_1": "US",
+                                               "release_dates": [{"type": 4, "release_date": _days_ago(60) + "T00:00Z"}]}]}}),
+            "/seerr/api/v1/movie/2001": (200, {"title": "Cult Gem", "releaseDate": "1985-05-01", "runtime": 94,
+                                               "imdbId": "tt0088888"}),
+            "/seerr/api/v1/movie/1001/ratingscombined": (200, {"rt": {"criticsScore": 92, "audienceScore": 88,
+                                                                      "criticsRating": "Certified Fresh", "url": rt},
+                                                               "imdb": {"criticsScore": 7.6}}),
+            "/seerr/api/v1/movie/1001/recommendations": (200, {"results": [CULT, FAMOUS]}),
+            "/seerr/api/v1/movie/1001/similar": (200, {"results": [STALE]}),
+            "/seerr/api/v1/tv/3001": (200, {"name": "New Show", "firstAirDate": _days_ago(10),
+                                            "externalIds": {"imdbId": "tt3000001"}}),
+            "/seerr/api/v1/tv/3001/ratings": (200, {"criticsScore": 90, "url": "https://www.rottentomatoes.com/tv/new_show"}),
+        })
+
+    def test_discover(self):
+        r = self.call("discover_titles", {"keyword": "christmas"})
+        self.assertEqual([t["title"] for t in r["titles"]][:2], ["Fresh One", "Stale"])
+        self.assertEqual(r["titles"][2]["here"], "on the server")
+        self.assertIn("keywords=207317", next(u for u in Fake.calls if "/discover/movies" in u))
+        self.assertIn("genres", self.call("discover_titles", {"genre": "Westerns"}))
+
+    def test_scores_keep_review_links(self):
+        r = self.call("scores", {"titles": [{"tmdb_id": 1001, "media_type": "movie"},
+                                            {"tmdb_id": 2001, "media_type": "movie"},
+                                            {"tmdb_id": 3001, "media_type": "tv"}]})
+        fresh, cult, show = r["titles"]
+        self.assertEqual(fresh["link"], "https://www.rottentomatoes.com/m/fresh_one")      # not "[link]"
+        self.assertEqual((fresh["rt_critics"], fresh["rt_label"]), (92, "Certified Fresh"))
+        self.assertEqual(cult["link"], "https://www.imdb.com/title/tt0088888/")           # IMDb fallback
+        self.assertIsNone(cult["rt_critics"])
+        self.assertEqual(show["link"], "https://www.rottentomatoes.com/tv/new_show")
+
+    def test_more_like(self):
+        r = self.call("more_like", {"title": "Fresh One", "tmdb_id": 1001, "media_type": "movie"})
+        self.assertEqual([t["title"] for t in r["titles"]], ["Cult Gem", "Too Famous", "Stale"])
+
+    def test_fresh_picks_and_posted(self):
+        from overmind_desk import recommend
+        from overmind_desk.services import Clients
+        c = Clients(make_cfg(self.base, self.tmp.name))
+        r = recommend.fresh_picks(c)
+        self.assertEqual([t["title"] for t in r["new"]], ["Fresh One", "New Show"])        # Stale: out 60 days ago
+        self.assertEqual([t["title"] for t in r["deep_cuts"]], ["Cult Gem"])               # not Too Famous
+        self.assertEqual(r["deep_cuts"][0]["why"], "if you like Fresh One")
+        self.assertTrue(recommend.fresh_posted(c, [1001, 2001])["done"])
+        r = recommend.fresh_picks(c)
+        self.assertEqual([t["title"] for t in r["new"]], ["New Show"])
+        self.assertEqual(r["deep_cuts"], [])
+
+    def test_fresh_picks_limit(self):
+        self.call("fresh_picks")
+        self.assertIn("30 minutes", self.call("fresh_picks")["reason"])
+
+
 class GuideTest(DeskBase):
     """The pinned post rendered from start-here.md with live settings, and its updates."""
 
@@ -1008,6 +1095,16 @@ class FillEnvTest(unittest.TestCase):
 
 
 class RedactTest(unittest.TestCase):
+    def test_review_links(self):
+        r = Redactor([PUBLIC_JF])
+        for url in ("https://www.rottentomatoes.com/m/klaus", "https://www.rottentomatoes.com/tv/the_bear/s02",
+                    "https://www.imdb.com/title/tt0038650/"):
+            self.assertEqual(r(f"see {url} now"), f"see {url} now")
+        self.assertEqual(r("https://www.rottentomatoes.com/search?search=x"), "[link]")
+        self.assertEqual(r("https://evil.example/m/https://www.imdb.com/title/tt1234567/"), "[link]")
+        self.assertEqual(r("[Klaus](<https://www.rottentomatoes.com/m/klaus>)"),
+                         "[Klaus](<https://www.rottentomatoes.com/m/klaus>)")
+
     def test_redaction(self):
         r = Redactor([PUBLIC_JF])
         self.assertEqual(r("key 0123456789abcdef0123456789abcdef here"), "key [key] here")

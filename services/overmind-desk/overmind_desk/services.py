@@ -84,6 +84,21 @@ class Clients:
             raise ServiceError(f"HTTP {status}")
         return status, data
 
+    # TMDB through Seerr, for recommendations (recommend.py): no key of its own.
+    def seerr_get(self, path: str, **params) -> dict | list:
+        q = urllib.parse.urlencode({k: v for k, v in params.items() if v not in (None, "")})
+        return self._seerr(path + (f"?{q}" if q else "")) or {}
+
+    def seerr_ratings(self, media_type: str, tmdb_id: int) -> dict:
+        """Movies: {"rt": {...}, "imdb": {...}}; shows: Rotten Tomatoes only. {} when there's none."""
+        assert media_type in ("movie", "tv")
+        path = f"/movie/{int(tmdb_id)}/ratingscombined" if media_type == "movie" else f"/tv/{int(tmdb_id)}/ratings"
+        status, data, _ = request(f"{self.cfg.seerr.url}/api/v1{path}", headers={"X-Api-Key": self.cfg.seerr.key},
+                                  timeout=self.t)
+        if status != 200 or not isinstance(data, dict):
+            return {}
+        return data if media_type == "movie" else {"rt": data}
+
     def seerr_details(self, media_type: str, tmdb_id: int) -> dict:
         """Movie or show details; unlike search results, its mediaInfo includes the requests."""
         assert media_type in ("movie", "tv")

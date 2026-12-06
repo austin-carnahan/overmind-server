@@ -11,10 +11,12 @@
 #   2. the Discord channel plugin, pinned to the installed core's version.
 #   3. one validated config patch (backed up first, dry-run first): mcp.servers.desk; the agent entry
 #      (minimal profile + desk__* + web search/fetch, every other built-in tool group denied, sandbox off because sandboxed
-#      turns drop MCP tools and it has no shell or file tools anyway, memory off, only its own skill);
+#      turns drop MCP tools and it has no shell or write tools anyway, read only inside its workspace (to load its skill), memory off, only its own skill);
 #      desk__* added to the other agents' deny lists; channels.discord with the desk account (no native
 #      slash commands, and the agent's models pinned so a typed /model can't switch her); the binding.
-#   4. its skill, through install-agent-skills.
+#   4. its skills, through install-agent-skills.
+#   5. Fresh Friday: an OpenClaw automation that runs her each Friday at 10:00 Central and posts her
+#      reply (the weekly picks) to the channel. Created once; `openclaw automations list` shows it.
 # It doesn't restart the Gateway (root): mcp.* changes need `sudo systemctl restart openclaw-gateway`.
 #
 # Discord IDs aren't in git; pass them in the environment:
@@ -101,12 +103,15 @@ patch = {
         # the bot's own role, raw or as rendered text, counts as mentioning her
         "groupChat": {"mentionPatterns": [f"<@&{env['DESK_BOT_ROLE_ID']}>", "@[Kk]errigan\\b"]},
         "sandbox": {"mode": "off"},
-        "skills": ["overmind-desk-help"],
+        "skills": ["overmind-desk-help", "recommendations"],
         "memory": {"search": {"enabled": False}},
-        # desk tools plus web search and fetch (fetch blocks private addresses). Every other built-in group
-        # is denied by name: denying group:openclaw would also deny the web tools, since denies win.
-        "tools": {"profile": "minimal", "alsoAllow": ["desk__*", "web_search", "web_fetch"],
-                  "deny": ["group:fs", "group:runtime", "group:sessions", "group:memory", "group:ui",
+        # desk tools plus web search and fetch (fetch blocks private addresses), and read limited to her
+        # workspace: OpenClaw loads a skill by having the agent read its SKILL.md, so without read she
+        # never sees her skill. Writing tools stay denied. Every other built-in group is denied by name:
+        # denying group:openclaw would also deny the web tools, since denies win.
+        "tools": {"profile": "minimal", "alsoAllow": ["desk__*", "web_search", "web_fetch", "read"],
+                  "fs": {"workspaceOnly": True},
+                  "deny": ["write", "edit", "apply_patch", "group:runtime", "group:sessions", "group:memory", "group:ui",
                            "group:automation", "group:messaging", "group:nodes", "group:agents", "group:media",
                            "x_search", "canvas", "garmin__*", "cerebrate__*", "gimp_gimp_*", "sweethome3d_*"]},
     }}},
@@ -133,8 +138,21 @@ oc config patch --file "$patch" --replace-path channels.discord.accounts.desk.gu
 oc config validate
 echo "config patched; backup: $backup"
 
-# 4. skill
+# 4. skills
 bash /opt/overmind/agents/install-agent-skills "$agent"
+
+# 5. Fresh Friday
+fresh_msg="It's Fresh Friday. Read your recommendations skill and follow its Fresh Friday steps: \
+fresh_picks, choose 3 new and 1-2 deep cuts, write the post with their links, call fresh_posted, and \
+reply with only the post."
+if oc automations list --json | python3 -c 'import json,sys; t=sys.stdin.read(); d=json.loads(t[t.index("{") if "{" in t else 0:] or "{}"); jobs=d.get("jobs", d) if isinstance(d, dict) else d; sys.exit(0 if any(j.get("name") == "Fresh Friday" for j in jobs) else 1)'; then
+    echo "Fresh Friday: already scheduled"
+else
+    oc automations add --name "Fresh Friday" --agent "$agent" --cron "0 10 * * 5" --tz America/Chicago \
+        --session isolated --announce --channel discord --account desk --to "channel:$DESK_CHANNEL_ID" \
+        --timeout-seconds 600 --message "$fresh_msg"
+    echo "Fresh Friday: scheduled for Fridays 10:00 Central"
+fi
 
 echo
 echo "Next (root): sudo systemctl restart openclaw-gateway; then, as openclaw:"
