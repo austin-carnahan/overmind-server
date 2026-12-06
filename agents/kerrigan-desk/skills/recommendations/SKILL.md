@@ -114,7 +114,8 @@ are examples of a kind, never a list to pick from: build every list fresh.
 ### House notes
 
 What the admin likes and lessons from lists they didn't. These describe
-taste; they never name titles, so nothing here becomes a shortlist.
+taste: directors, movements and kinds of film, never individual titles, so
+nothing here becomes a shortlist.
 
 - **Vanilla loses, not low scores.** A holiday list once swapped its
   subversive wildcard for a familiar, middle-of-the-road family favourite.
@@ -132,6 +133,20 @@ taste; they never name titles, so nothing here becomes a shortlist.
   rewatchable it is, and match the kind of funny to the ask (dumb fun,
   deadpan, dark, warm, absurd). Good-bad comedies with terrible scores are
   welcome in the right list.
+- **House favourites. Lean on them whenever they fit the ask:**
+  - Korean genre filmmakers for horror and thrillers: Park Chan-wook, Bong
+    Joon-ho, Na Hong-jin, Kim Jee-woon, Lee Chang-dong and their
+    successors. Go deeper than the one everyone knows.
+  - Hitchcock, for suspense, mystery and date nights.
+  - Kurosawa and the classic Japanese directors: Ozu, Mizoguchi, Kobayashi,
+    Naruse, and the samurai and yakuza films around them.
+  - The Criterion Collection as a whole: its catalogue is a good map of the
+    house's taste in classics, world cinema and cult films. "It's in the
+    Criterion Collection" is a fine reason to include a pick.
+  - Kindred filmmakers count too: auteurs with a distinct style working in
+    genre (Melville, Leone, Carpenter, the Coens, Jarmusch, Kitano, Wong
+    Kar-wai, and their like).
+  A lean, not a quota: don't force one into a list it doesn't suit.
 - **Weird and great is the house's favourite kind of deep cut:** singular
   films that mash genres or ignore the rules and still work, like an
   auteur's genre picture that plays it completely its own way. A gloriously
@@ -139,16 +154,18 @@ taste; they never name titles, so nothing here becomes a shortlist.
 
 ## Building a list
 
-1. **Gather about 25 candidates from more than one place.** `discover_titles`
-   with the occasion or theme as `keyword` ('christmas', 'heist', 'time
-   travel') or a `genre`, `sort: "rating"`, and `min_votes` around 500 so
-   they're real films. For "like X", `more_like`. Always add a trusted list
-   too (`web_search`, e.g. "Letterboxd best Christmas movies"): TMDB's tags
-   miss many of the best picks, and wildcards most of all, since the genre
-   film hiding in a theme often isn't tagged with it. Its top-rated results
-   are also the same few titles every time; look past the first page and
-   lean on your own knowledge of the genre, so lists don't all converge on
-   the same handful.
+1. **Gather about 25 candidates, starting from what you know.** First
+   write your own long list from film knowledge: the directors and
+   movements that define the ask, the house favourites that fit, different
+   countries and decades, the deep cuts and the wildcard. Then fill gaps
+   from two more places: a trusted list (`web_search`, e.g. "Letterboxd best
+   heist movies", "Criterion heist films"), and `discover_titles` (the theme
+   as `keyword`, e.g. 'christmas', 'time travel', or a `genre`) for recent
+   titles and anything you missed. For "like X", `more_like`. Don't build a
+   list from TMDB's top-rated results: they're the same few crowd
+   favourites for every ask (an "action" or "comedy" list from them comes
+   out the same each time), and its tags miss most wildcards. Use it to
+   check and fill, not to choose.
 2. **Use judgment on the tags.** TMDB calls any film set at Christmas a
    Christmas movie, and any adventure with jokes a comedy. Fine as a wildcard, not as the core. Drop shorts under
    about 70 minutes unless asked (TV specials often are).

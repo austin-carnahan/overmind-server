@@ -97,8 +97,8 @@ patch = {
     "agents": {"entries": {**deny_desk, "kerrigan-desk": {
         "name": "Kerrigan (help desk)",
         "workspace": ws, "agentDir": agent_dir,
-        "model": "openai/gpt-6-luna",
-        "modelPolicy": {"allow": ["openai/gpt-6-luna"]},   # members can't /model her onto a pricier model
+        "model": "openai/gpt-6-sol",
+        "modelPolicy": {"allow": ["openai/gpt-6-sol"]},   # pinned: members can't /model her onto another model
         "identity": {"name": "Kerrigan", "avatar": "assets/kerrigan.png"},
         # the bot's own role, raw or as rendered text, counts as mentioning her
         "groupChat": {"mentionPatterns": [f"<@&{env['DESK_BOT_ROLE_ID']}>", "@[Kk]errigan\\b"]},

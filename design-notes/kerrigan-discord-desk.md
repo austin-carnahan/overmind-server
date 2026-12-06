@@ -28,7 +28,7 @@ Discord server
                                       persona: Kerrigan
                                       tools: desk__* only
                                       no exec, fs, web, sessions
-                                      model: openai/gpt-6-luna
+                                      model: openai/gpt-6-sol
                                          │
                                overmind-desk MCP server
                                host systemd service, own user,
@@ -478,7 +478,7 @@ the first draft, all found while wiring it up:
   sessions, and sandboxed turns drop MCP tools.
 - `commands: { native: false, nativeSkills: false }`: the plugin registers
   slash commands (`/model` and others) for anyone the channel admits.
-- `modelPolicy.allow: ["openai/gpt-6-luna"]`, so a typed `/model` can't
+- `modelPolicy.allow: ["openai/gpt-6-sol"]`, so a typed `/model` can't
   switch models.
 - Mention patterns for the bot's own Discord role and "@Kerrigan" text, and
   `ignoreOtherMentions: false`. Discord's autocomplete offers that role next
