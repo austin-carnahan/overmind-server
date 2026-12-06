@@ -6,7 +6,8 @@ from dataclasses import dataclass, field
 
 
 def _env(name: str, default: str = "") -> str:
-    return os.environ.get(f"OVERMIND_DESK_{name}", default).strip()
+    """An empty value counts as unset: the installer appends new settings as empty lines."""
+    return os.environ.get(f"OVERMIND_DESK_{name}", "").strip() or default
 
 
 @dataclass(frozen=True)
