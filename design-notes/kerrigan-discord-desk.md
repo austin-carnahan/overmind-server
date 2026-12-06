@@ -252,8 +252,10 @@ Seerr account instead of asking for anyone's username.
 Added 2026-12-06. The admin chose a curated taste for Kerrigan over
 personal recommendations from anyone's watch history: her taste lives in
 the `recommendations` skill (principles, a five-pick shape, trusted
-second opinions, and "house notes" of lists the admin loved), and the
-admin grows it by editing that file.
+second opinions, and "house notes" of what the admin likes), and the
+admin grows it by editing that file. House notes describe kinds of films
+and never name titles: named examples turned into a pick list the agent
+reused in every answer.
 
 - **Data, no new keys.** Seerr already proxies TMDB: `discover/movies|tv`
   (keywords, genres, years, vote counts), `movie|tv/{id}/recommendations`
