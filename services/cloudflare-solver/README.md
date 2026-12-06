@@ -15,6 +15,12 @@ functional and left in place for whichever indexer needs it next.
   every real search logs "CF Protection not detected". Since 2026-09-14 the
   solver's only traffic has been Prowlarr's proxy health check
   (`prowlarr.servarr.com/v1/ping`, about every 6 h).
+- **Its health check fails** since 2026-12-05 (the solver returns 500 on the
+  ping), so Prowlarr reports "All indexer proxies are unavailable". No search
+  uses the proxy, so the Kerrigan desk ignores that check (`IGNORED_HEALTH`
+  in [services.py](../overmind-desk/overmind_desk/services.py)). If an
+  indexer starts needing the bypass, fix or replace the solver and remove
+  that entry.
 - **Partial bypass today.** One-time test on 2026-12-05: `nowsecure.nl`
   passed (a `cf_clearance` cookie in 7 s);
   `scrapingcourse.com/cloudflare-challenge` failed (still "Just a moment…",

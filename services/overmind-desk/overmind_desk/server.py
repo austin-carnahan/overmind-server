@@ -32,11 +32,11 @@ log = logging.getLogger("overmind-desk")
 INSTRUCTIONS = """Tools for helping friends and family with the Overmind media server (Jellyfin for
 watching, Seerr for requesting, Sonarr/Radarr/Prowlarr/Transmission for downloading, Bazarr for
 subtitles, Cleanuparr for clearing bad downloads, Maintainerr for clearing watched titles). Diagnose
-with these tools before answering; for questions about how the server works, use server_guide. Never
-claim something is fixed unless a tool confirmed it. When a problem needs the admin, use escalate.
-A result with "done": false is a refusal or a question to put to the person; "escalate": true means
-pass it on. restart_service and cancel_request only describe what they would do until called again
-with confirm=true."""
+with these tools before answering; for questions about how the server works, use server_guide, and
+for one person's account settings, account_check. Never claim something is fixed unless a tool
+confirmed it. When a problem needs the admin, use escalate. A result with "done": false is a refusal
+or a question to put to the person; "escalate": true means pass it on. restart_service and
+cancel_request only describe what they would do until called again with confirm=true."""
 
 
 def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=None, svc_state=None,
@@ -112,7 +112,8 @@ def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=
 
     @mcp.tool
     def storage_level() -> dict:
-        """Whether the server's storage has plenty of room, is getting full, or is full."""
+        """How much room is left for movies and shows: plenty, getting full or full, with the free and total
+        space and the percentage used."""
         return run("storage_level", {}, lambda: tools.storage_level(cfg.storage_paths))
 
     @mcp.tool
@@ -230,6 +231,15 @@ def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=
         (deletion rules, Leaving Soon days, request limit, subtitle languages). Use it for any "how does...",
         "what's the rule for...", "how do I set up..." question."""
         return run("server_guide", {}, lambda: guide.server_guide(clients, cfg))
+
+    @mcp.tool
+    def account_check(username: str) -> dict:
+        """One person's Jellyfin and Seerr account settings, by their Jellyfin username (the name they sign
+        in with): whether the account works or is locked, which libraries it sees, playing from outside the
+        house and any streaming cap, default audio and subtitle preferences, whether Seerr has made their
+        account yet, what they may request, whether requests are approved automatically, and how much of
+        the request limit they've used. Settings only: no email, password, devices or watch history."""
+        return run("account_check", {"username": username[:100]}, lambda: tools.account_check(clients, username[:100]))
 
     @mcp.tool
     def escalate(symptom: str, findings: str, suggestion: str = "", asked_by: str = "") -> dict:

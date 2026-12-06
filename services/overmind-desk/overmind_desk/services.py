@@ -13,6 +13,12 @@ MEDIA_STATUS = {1: "unknown", 2: "pending", 3: "processing", 4: "partly availabl
                 6: "blocklisted", 7: "deleted"}
 REQUEST_STATUS = {1: "waiting for approval", 2: "approved", 3: "declined", 4: "failed", 5: "completed"}
 
+# Health checks that aren't a problem here. Prowlarr's indexer proxy is the
+# Cloudflare solver, wired in but idle: no search uses it, and its health ping
+# fails (services/cloudflare-solver/README.md). Remove this if an indexer
+# starts needing it.
+IGNORED_HEALTH = {("prowlarr", "IndexerProxyStatusCheck")}
+
 
 class Clients:
     def __init__(self, cfg: Config):
@@ -34,6 +40,15 @@ class Clients:
         data = get_json(f"{self.cfg.jellyfin.url}/Items?{q}", headers=self._jf_headers(), timeout=self.t) or {}
         return data.get("Items", [])
 
+    def jellyfin_users(self) -> list:
+        return get_json(f"{self.cfg.jellyfin.url}/Users", headers=self._jf_headers(), timeout=self.t) or []
+
+    def jellyfin_libraries(self) -> dict:
+        """Library id (no dashes, lower case) -> name."""
+        data = get_json(f"{self.cfg.jellyfin.url}/Library/MediaFolders", headers=self._jf_headers(),
+                        timeout=self.t) or {}
+        return {str(f.get("Id", "")).replace("-", "").lower(): f.get("Name") for f in data.get("Items", [])}
+
     # --- Seerr ----------------------------------------------------------
     def _seerr(self, path):
         return get_json(f"{self.cfg.seerr.url}/api/v1{path}", headers={"X-Api-Key": self.cfg.seerr.key},
@@ -46,6 +61,19 @@ class Clients:
         # Seerr rejects '+' for spaces: encode everything.
         data = self._seerr(f"/search?query={urllib.parse.quote(title, safe='')}&page=1") or {}
         return [r for r in data.get("results", []) if r.get("mediaType") in ("movie", "tv")]
+
+    def seerr_users(self) -> list:
+        return (self._seerr("/user?take=500") or {}).get("results", [])
+
+    def seerr_quota(self, user_id: int) -> dict:
+        return self._seerr(f"/user/{int(user_id)}/quota") or {}
+
+    def seerr_signin_settings(self) -> dict:
+        """Whether new Jellyfin users may sign in to Seerr, and the permissions they get. The settings hold
+        the API key: only these fields leave here."""
+        m = self._seerr("/settings/main") or {}
+        return {"media_server_login": bool(m.get("mediaServerLogin")), "new_login": bool(m.get("newPlexLogin")),
+                "default_permissions": int(m.get("defaultPermissions") or 0)}
 
     def seerr_details(self, media_type: str, tmdb_id: int) -> dict:
         """Movie or show details; unlike search results, its mediaInfo includes the requests."""
@@ -65,7 +93,8 @@ class Clients:
 
     def arr_health(self, name: str) -> list:
         version = "v1" if name == "prowlarr" else "v3"
-        return self._arr(name, "/health", version) or []
+        return [i for i in self._arr(name, "/health", version) or []
+                if (name, i.get("source")) not in IGNORED_HEALTH]
 
     def radarr_movies(self) -> list:
         return self._arr("radarr", "/movie") or []

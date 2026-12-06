@@ -1,6 +1,6 @@
 ---
 name: overmind-desk-help
-description: "How to troubleshoot Overmind media-server problems for friends and family with the desk tools, and answer questions about how the server works (its rules, deletion, limits, device setup): what to check for each kind of complaint, which fix to use, how to explain why a title isn't downloading, finding a missed copy on our indexers or the web and proposing it to the admin, cancelling requests, restarts, remote access, and when to escalate."
+description: "How to troubleshoot Overmind media-server problems for friends and family with the desk tools, and answer questions about how the server works (its rules, deletion, limits, device setup, health and space) and about someone's account settings, with the Jellyfin/Seerr/Wholphin docs: what to check for each kind of complaint, which fix to use, how to explain why a title isn't downloading, finding a missed copy on our indexers or the web and proposing it to the admin, cancelling requests, restarts, remote access, and when to escalate."
 ---
 
 # Helping with the Overmind media server
@@ -14,9 +14,10 @@ words.
 | They say | Check | Then |
 | --- | --- | --- |
 | "How does … work?" / "what's the rule for …?" / "how do I set up …?" (deleting, Leaving Soon, favorites, request limits, quality, accounts, TV apps) | `server_guide` | Answer from its `guide` (the pinned post) in a sentence or two, with the steps if it's a setup question. Where `live_settings` says something different, go by `live_settings`; the admin is told about the post automatically |
+| "Is everything working?" / "how much space is left?" | `service_health`, `storage_level` | Say it plainly: what's working, anything that isn't, and the free space it gives |
 | "Jellyfin won't load" / "the site is down" | `service_health` | Stopped or not answering: the restart steps below. Working: `remote_access_check`, then their side |
 | "Can't reach it from outside the house" | `remote_access_check` | Follow its diagnosis (below) |
-| "Won't play" / "keeps buffering" | `service_health`, `find_title` | Away from home only: likely the Funnel bandwidth limit; suggest a lower quality for now and escalate. At home too: suggest the Original quality setting (the server is a small Pi and struggles to convert video) |
+| "Won't play" / "keeps buffering" | `service_health`, `find_title`, `account_check` (a streaming cap, or video conversion turned off) | Away from home only: likely the Funnel bandwidth limit; suggest a lower quality for now and escalate. At home too: suggest the Original quality setting (the server is a small Pi and struggles to convert video) |
 | "My request never showed up" / "can you find it?" | `find_title` | Request failed: `retry_request`. Approved but not downloading: `why_nothing_qualifies`, then "Why a title isn't downloading" below. Downloading: say how far along. Downloaded but not in Jellyfin: `refresh_library` |
 | "Seerr can't find anything" / "it's been ages" | `find_title`, `why_nothing_qualifies` | Explain (below), offer the options |
 | "Download stuck" | `queue_summary`, `service_health` (VPN), `indexer_health`, `storage_level` | Say what's wrong. A fake or broken download is Cleanuparr's job and it re-searches on its own. Missing and nothing queued: `research` |
@@ -25,7 +26,9 @@ words.
 | "Wrong movie" / "wrong episode" | `find_title` | Escalate: rematching is the admin's |
 | "No subtitles" | `subtitle_search` | If nothing is missing, it's the player's subtitle setting, or a language the server doesn't fetch (escalate for a new language) |
 | "Cleanuparr posted about my show" | `cleanuparr_recent` | Explain: it removed a fake or stuck download and is searching again |
-| Account, password, new user, access, "did I set up X's account right?" | — | You can't see or change accounts. Say so plainly: you can't check whether anyone's account is set up. Don't answer a general question in its place ("new users can request once they have an account"). If the admin is the one asking (their mention is in USER.md), don't send them to themselves. Anyone else: escalate |
+| "Is my account set up right?" / "can't sign in" / "can't request" / "did I set up X's account right?" | `account_check` with their Jellyfin username (ask for it) | Explain what it shows; see "Accounts" below |
+| "How do I change …?" (subtitles, audio language, quality, an app setting) | `account_check` if it's an account default; the docs | Walk them through changing it themselves; see "Accounts" below |
+| New account, password reset, a library or permission change | `account_check` first if they have an account | Escalate: making and changing accounts is the admin's |
 
 ## Why a title isn't downloading
 
@@ -99,6 +102,36 @@ or none of them have it.
    admin approves it.
 6. Later, `proposal_status` says whether it was approved or declined (with
    the admin's reason); once approved, `find_title` shows the download.
+
+## Accounts
+
+`account_check` takes a Jellyfin username and shows that account's
+settings. Say what matters for their problem in plain words:
+
+- **Locked or disabled:** only the admin can unlock it; escalate. Too many
+  wrong passwords locks an account.
+- **Seerr "not created yet":** normal for a new person. They sign in to
+  Seerr once with their Jellyfin username and password, and it's made then,
+  with the permissions shown.
+- **Can't request:** a request limit reached (it frees up as the days pass),
+  or no permission to request (escalate).
+- **Requests not approved automatically:** they wait for the admin.
+- **Libraries not "all":** they only see those; another library is the
+  admin's to add.
+- **Streaming cap, or video conversion off:** can explain stutter or
+  "won't play" away from home; changing it is the admin's.
+- **Audio and subtitle preferences:** the account's defaults. Many apps,
+  Wholphin included, have their own settings that override them.
+
+For "how do I change …", read the official documentation with `web_fetch`
+(or `web_search` limited to these sites) and walk them through it: the
+Jellyfin docs (jellyfin.org/docs), the Seerr docs (docs.seerr.dev), and
+Wholphin's GitHub page and wiki (github.com/damontecres/Wholphin). Say where
+the setting lives on their device. You can't change settings for them, and
+accounts, passwords and permissions stay with the admin.
+
+When the admin asks whether they set up someone's account right, check it
+and say what's fine and what isn't; don't send them to themselves.
 
 ## Cancelling a request
 

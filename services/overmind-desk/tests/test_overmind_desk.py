@@ -85,14 +85,35 @@ ROUTES = {
                                                {"quality": {"name": "WEBDL-1080p"}, "maxSize": 38},
                                                {"quality": {"name": "Bluray-2160p"}, "maxSize": 400}]),
     "/prowlarr/ping": (200, {"status": "OK"}),
-    "/prowlarr/api/v1/health": (200, []),
+    "/prowlarr/api/v1/health": (200, [{"type": "error", "source": "IndexerProxyStatusCheck",
+                                       "message": "All indexer proxies are unavailable due to failures"}]),
     "/prowlarr/api/v1/indexer": (200, [{"enable": True}, {"enable": True}]),
     "/prowlarr/api/v1/indexerstatus": (200, [{"indexerId": 2}]),
     "/bazarr/api/system/status": (200, {"data": {"bazarr_version": "1.6.2"}}),
     "/bazarr/api/system/languages": (200, [{"name": "English", "code2": "en", "enabled": True},
                                            {"name": "French", "code2": "fr", "enabled": False},
                                            {"name": "Spanish", "code2": "es", "enabled": True}]),
+    "/jellyfin/Users": (200, [
+        {"Name": "May", "Id": "aaaa1111bbbb2222cccc3333dddd4444", "HasPassword": True,
+         "LastLoginDate": "2026-12-01T10:00:00Z",
+         "Policy": {"IsDisabled": False, "EnableAllFolders": True, "EnabledFolders": [], "EnableRemoteAccess": True,
+                    "RemoteClientBitrateLimit": 8000000, "EnableVideoPlaybackTranscoding": True},
+         "Configuration": {"AudioLanguagePreference": "eng", "SubtitleMode": "Smart",
+                           "SubtitleLanguagePreference": "eng"}},
+        {"Name": "ben", "Id": "eeee5555ffff6666aaaa7777bbbb8888", "HasPassword": True,
+         "Policy": {"IsDisabled": True, "InvalidLoginAttemptCount": 3, "EnableAllFolders": False,
+                    "EnabledFolders": ["f137a2dd-0000-0000-0000-000000000001"], "EnableRemoteAccess": False,
+                    "EnableVideoPlaybackTranscoding": True},
+         "Configuration": {"SubtitleMode": "Default"}}]),
+    "/jellyfin/Library/MediaFolders": (200, {"Items": [{"Name": "Movies", "Id": "f137a2dd000000000000000000000001"},
+                                                       {"Name": "Shows", "Id": "a656b907000000000000000000000002"}]}),
+    "/seerr/api/v1/user": (200, {"results": [
+        {"id": 3, "displayName": "May", "email": "may@example.com", "jellyfinUsername": "may",
+         "jellyfinUserId": "aaaa1111bbbb2222cccc3333dddd4444", "permissions": 8352, "requestCount": 4}]}),
+    "/seerr/api/v1/user/3/quota": (200, {"movie": {"days": 7, "limit": 10, "used": 3, "restricted": False},
+                                         "tv": {"days": 7, "limit": 5, "used": 5, "restricted": True}}),
     "/seerr/api/v1/settings/main": (200, {"apiKey": "0123456789abcdef0123456789abcdef",
+                                          "mediaServerLogin": True, "newPlexLogin": True, "defaultPermissions": 32,
                                           "defaultQuotas": {"movie": {"quotaLimit": 10, "quotaDays": 7},
                                                             "tv": {"quotaLimit": 5, "quotaDays": 7}}}),
     "/maintainerr/api/rules/constants": (200, {"applications": [
@@ -237,7 +258,7 @@ class DeskTest(DeskBase):
             "storage_level", "remote_access_check", "cleanuparr_recent", "escalate",
             "refresh_library", "refresh_metadata", "research", "subtitle_search", "retry_request",
             "cancel_request", "restart_service", "promote_early_release", "propose_download",
-            "proposal_status", "server_guide"]))
+            "proposal_status", "server_guide", "account_check"]))
 
     def test_service_health(self):
         r = self.call("service_health")
@@ -249,6 +270,7 @@ class DeskTest(DeskBase):
         self.assertIn("[link]", by["Sonarr"]["details"][0])            # redacted URL
         self.assertNotIn("10.0.0.5", json.dumps(r))
         self.assertEqual(r["vpn"], "connected")
+        self.assertEqual(by["Prowlarr"], {"service": "Prowlarr", "status": "working", "details": []})  # idle proxy
         self.states["gluetun"] = "running (unhealthy)"
         self.assertEqual(self.call("service_health")["vpn"], "not connected")
 
@@ -338,8 +360,36 @@ class DeskTest(DeskBase):
     def test_indexers_storage_cleanuparr(self):
         self.assertEqual(self.call("indexer_health"),
                          {"status": "some failing", "enabled": 2, "failing": 1, "health_issues": 0})
-        self.assertIn(self.call("storage_level")["level"], ("plenty", "getting full", "full"))
+        storage = self.call("storage_level")
+        self.assertIn(storage["level"], ("plenty", "getting full", "full"))
+        self.assertRegex(storage["free"], r"^\d+(\.\d)? [GT]B$")
+        self.assertTrue(0 <= storage["used_percent"] <= 100)
         self.assertEqual(self.call("cleanuparr_recent")["events"], [])
+
+    def test_account_check(self):
+        may = self.call("account_check", {"username": "@may"})
+        self.assertEqual(may["jellyfin"]["account"], "working")
+        self.assertEqual(may["jellyfin"]["libraries"], "all")
+        self.assertEqual(may["jellyfin"]["streaming_cap_outside_home"], "8 Mbps")
+        self.assertIn("preferred language", may["jellyfin"]["subtitles"])
+        self.assertEqual(may["seerr"]["account"], "working")
+        self.assertTrue(may["seerr"]["movies_approved_automatically"])
+        self.assertTrue(may["seerr"]["can_pick_movie_profile"])
+        self.assertEqual(may["seerr"]["movie_requests"], "3 of 10 movies used in the last 7 days")
+        self.assertIn("limit reached", may["seerr"]["show_requests"])
+        text = json.dumps(may)
+        for secret in ("may@example.com", "aaaa1111", "requestCount", "2026-12-01"):
+            self.assertNotIn(secret, text)
+
+        ben = self.call("account_check", {"username": "Ben"})
+        self.assertIn("wrong passwords", ben["jellyfin"]["account"])
+        self.assertEqual(ben["jellyfin"]["libraries"], ["Movies"])
+        self.assertFalse(ben["jellyfin"]["has_signed_in"])
+        self.assertIn("first time they sign in", ben["seerr"]["account"])
+        self.assertEqual(ben["seerr"]["after_first_sign_in"]["can_request_movies"], True)
+        self.assertEqual(ben["seerr"]["after_first_sign_in"]["movies_approved_automatically"], False)
+
+        self.assertFalse(self.call("account_check", {"username": "nobody"})["found"])
 
     def test_service_error_is_reported_not_leaked(self):
         ROUTES["/prowlarr/api/v1/indexer"] = (500, {"error": "boom at /config/x"})

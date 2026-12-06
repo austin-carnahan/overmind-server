@@ -330,24 +330,118 @@ def indexer_health(c: Clients) -> dict:
     return {"status": word, "enabled": len(enabled), "failing": len(failing), "health_issues": len(issues)}
 
 
+def _size(n: float) -> str:
+    return f"{n / 1e12:.1f} TB" if n >= 1e12 else f"{n / 1e9:.0f} GB"
+
+
 def storage_level(paths) -> dict:
-    seen, worst = set(), "plenty"
-    order = ["plenty", "getting full", "full"]
+    """The level, and free and total space summed over the distinct disks holding the paths."""
+    seen, free, total = set(), 0, 0
     for p in paths:
         try:
             st = os.stat(p)
             if st.st_dev in seen:
                 continue
-            seen.add(st.st_dev)
             vfs = os.statvfs(p)
         except OSError:
             continue
-        free = vfs.f_bavail / vfs.f_blocks if vfs.f_blocks else 0
-        level = "plenty" if free >= 0.20 else "getting full" if free >= 0.05 else "full"
-        worst = max(worst, level, key=order.index)
-    if not seen:
+        seen.add(st.st_dev)
+        free += vfs.f_bavail * vfs.f_frsize
+        total += vfs.f_blocks * vfs.f_frsize
+    if not seen or not total:
         return {"level": "unknown"}
-    return {"level": worst}
+    share = free / total
+    level = "plenty" if share >= 0.20 else "getting full" if share >= 0.05 else "full"
+    return {"level": level, "free": _size(free), "total": _size(total), "used_percent": round(100 - 100 * share)}
+
+
+# ---------------------------------------------------------------------------
+# account_check: settings only. Never email, password, devices, addresses,
+# watch history or what anyone requested.
+
+# Seerr permission bits (server/lib/permissions.ts). ADMIN passes every check.
+P_ADMIN, P_MANAGE_REQUESTS, P_REQUEST, P_AUTO_APPROVE = 2, 16, 32, 128
+P_AUTO_APPROVE_MOVIE, P_AUTO_APPROVE_TV, P_REQUEST_ADVANCED = 256, 512, 8192
+P_REQUEST_MOVIE, P_REQUEST_TV = 262144, 524288
+SUBTITLE_MODES = {"Default": "as the file marks them (default and forced tracks)", "Always": "always",
+                  "OnlyForced": "only forced ones (signs and foreign dialogue)", "None": "never",
+                  "Smart": "when the audio isn't in their preferred language"}
+
+
+def _can(bits: int, *perms) -> bool:
+    return bool(bits & P_ADMIN) or any(bits & p for p in perms)
+
+
+def seerr_permissions(bits: int) -> dict:
+    return {"can_request_movies": _can(bits, P_REQUEST, P_REQUEST_MOVIE),
+            "can_request_shows": _can(bits, P_REQUEST, P_REQUEST_TV),
+            "movies_approved_automatically": _can(bits, P_AUTO_APPROVE, P_AUTO_APPROVE_MOVIE, P_MANAGE_REQUESTS),
+            "shows_approved_automatically": _can(bits, P_AUTO_APPROVE, P_AUTO_APPROVE_TV, P_MANAGE_REQUESTS),
+            "can_pick_movie_profile": _can(bits, P_REQUEST_ADVANCED)}
+
+
+def _quota(q: dict, noun: str) -> str:
+    if not q or not q.get("limit"):
+        return "no limit"
+    text = f"{q.get('used', 0)} of {q['limit']} {noun} used in the last {q.get('days', 7)} days"
+    return text + " (limit reached)" if q.get("restricted") else text
+
+
+def account_check(c: Clients, username: str) -> dict:
+    name = username.strip().lstrip("@").lower()
+    if not name:
+        return {"found": False, "note": "Give the Jellyfin username (the name they sign in with)."}
+    jf = next((u for u in c.jellyfin_users() if str(u.get("Name", "")).lower() == name), None)
+    if jf is None:
+        return {"found": False, "note": "No Jellyfin account has that username. Check the spelling (it's the "
+                                        "name they sign in with); a new account is the admin's to make."}
+    pol, conf = jf.get("Policy") or {}, jf.get("Configuration") or {}
+    if pol.get("EnableAllFolders"):
+        libraries = "all"
+    else:
+        names = c.jellyfin_libraries()
+        libraries = [names[i] for i in (str(f).replace("-", "").lower() for f in pol.get("EnabledFolders") or [])
+                     if i in names] or "none"
+    if pol.get("IsDisabled"):   # Jellyfin disables an account after too many wrong passwords
+        state = ("locked, probably by too many wrong passwords: the admin can unlock it"
+                 if pol.get("InvalidLoginAttemptCount") else "disabled by the admin")
+    else:
+        state = "working"
+    cap = pol.get("RemoteClientBitrateLimit") or 0
+    jellyfin = {
+        "account": state,
+        "has_password": bool(jf.get("HasPassword")),
+        "has_signed_in": bool(jf.get("LastLoginDate")),
+        "libraries": libraries,
+        "can_play_outside_home": bool(pol.get("EnableRemoteAccess")),
+        "streaming_cap_outside_home": f"{cap / 1e6:g} Mbps" if cap else "none",
+        "server_may_convert_video": bool(pol.get("EnableVideoPlaybackTranscoding")),
+        "preferred_audio_language": conf.get("AudioLanguagePreference") or "the file's default",
+        "subtitles": SUBTITLE_MODES.get(conf.get("SubtitleMode"), conf.get("SubtitleMode") or "default"),
+        "preferred_subtitle_language": conf.get("SubtitleLanguagePreference") or "none set",
+    }
+    jf_id = str(jf.get("Id", "")).replace("-", "").lower()
+    su = next((u for u in c.seerr_users()
+               if str(u.get("jellyfinUserId") or "").replace("-", "").lower() == jf_id
+               or str(u.get("jellyfinUsername") or "").lower() == name), None)
+    if su is None:
+        signin = c.seerr_signin_settings()
+        if signin["media_server_login"] and signin["new_login"]:
+            seerr = {"account": "not created yet: Seerr makes it the first time they sign in with their "
+                                "Jellyfin username and password",
+                     "after_first_sign_in": seerr_permissions(signin["default_permissions"])}
+        else:
+            seerr = {"account": "not created yet, and new Jellyfin sign-ins are off in Seerr: the admin has to "
+                                "import the account"}
+    else:
+        bits = int(su.get("permissions") or 0)
+        q = c.seerr_quota(su["id"])
+        seerr = {"account": "working", **seerr_permissions(bits),
+                 "movie_requests": _quota(q.get("movie"), "movies"),
+                 "show_requests": _quota(q.get("tv"), "seasons")}
+    return {"found": True, "username": jf.get("Name"), "jellyfin": jellyfin, "seerr": seerr,
+            "note": "Audio and subtitle preferences here are the account's defaults; many apps (Wholphin "
+                    "included) have their own settings that override them."}
 
 
 def remote_access_check(c: Clients, probe) -> dict:

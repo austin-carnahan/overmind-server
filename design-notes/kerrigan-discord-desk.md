@@ -123,8 +123,11 @@ Common cases she should handle well:
 - Bot and webhook messages never start a turn (`allowBots: false`). They stay
   readable as context.
 - She doesn't know which Discord member is which Jellyfin or Seerr user, and
-  nothing tries to map them. That means no per-person lookups, and nothing
-  for the operator to maintain.
+  nothing tries to map them: nothing for the operator to maintain. For an
+  account question she asks for the Jellyfin username. She can't verify it
+  belongs to the person asking, so anyone in the channel can see anyone's
+  account settings; the admin accepted that for this small group on
+  2026-12-06 (settings only, [below](#what-she-cant-do)).
 
 ## What she can do
 
@@ -132,15 +135,16 @@ Common cases she should handle well:
 
 | Area | What she can see |
 | --- | --- |
-| Service health | Up/healthy/unhealthy for Jellyfin, Seerr, Sonarr, Radarr, Bazarr, Prowlarr, Transmission, plus a yes/no "VPN connected" |
+| Service health | Up/healthy/unhealthy for Jellyfin, Seerr, Sonarr, Radarr, Bazarr, Prowlarr, Transmission, plus a yes/no "VPN connected". Prowlarr's indexer-proxy check is ignored: the Cloudflare solver it tests is idle ([cloudflare-solver](../services/cloudflare-solver/README.md)) |
 | Find a title | Search by title across Seerr, Sonarr/Radarr and Jellyfin: requested? approved? monitored? downloading? imported? in the library? |
 | Why nothing qualifies | The Arr's search results for a title with their rejection reasons, summarized ([below](#when-nothing-qualifies)) |
 | Queue | Progress, stalled/failed state, and import warnings, in plain words, for one title or the whole queue |
 | Cleanuparr | Its recent actions (what was blocked, removed, re-searched) |
 | Indexers | Whether Prowlarr's indexers are failing (not which ones or why in detail) |
-| Storage | "Plenty / getting full / full", without paths or exact numbers |
+| Storage | "Plenty / getting full / full", with free and total space and the percentage used (since 2026-12-06), without paths |
 | Remote access | Whether Jellyfin can be reached the way people reach it from outside ([below](#remote-access)) |
 | Playback advice | General guidance: client, quality setting, direct play |
+| Account settings | One account's settings by Jellyfin username (`account_check`, since 2026-12-06): Jellyfin working/locked/disabled, password set, signed in before, libraries, remote access and streaming cap, video conversion, default audio and subtitle preferences; Seerr account made yet (or made on first sign-in, with the default permissions), what it may request, automatic approval, profile choice, request-limit use. Never email, password, devices, addresses, watch history, sign-in dates or what anyone requested |
 | How the server works | The pinned start-here post, rendered with the live settings, and those settings: deletion rules, Leaving Soon days, request limits, subtitle languages (`server_guide`; [below](#the-pinned-post-follows-the-live-settings)) |
 
 ### Fix
@@ -331,10 +335,13 @@ lower quality makes the Pi transcode, so it's a stopgap, not a fix.
   proposals.)
 - Reveal secrets, API keys, internal hostnames, IPs, ports, paths, Tailscale
   details, the VPN region or exit IP, or raw logs.
-- Reveal anyone's requests, watch history, devices or account details. She
-  can say a title "was requested"; she doesn't say by whom.
-- Look up or change anything about a person's account: lockouts, passwords,
-  new accounts, access. These are escalated.
+- Reveal anyone's requests, watch history or devices. She can say a title
+  "was requested"; she doesn't say by whom. Account settings are limited to
+  what `account_check` returns.
+- Change anything about a person's account: lockouts, passwords, new
+  accounts, access, preferences. These are escalated, or for preferences
+  she walks the person through changing them, using the official Jellyfin,
+  Seerr and Wholphin documentation.
 - Remove torrents, queue items or media files, or blocklist releases.
   Removal belongs to Cleanuparr, the Arr apps and Maintainerr, so two things
   never decide when something is gone (the same reasoning as the
@@ -362,11 +369,11 @@ published port. Keys were read from each service's config in memory only.
 
 | Service (version) | Auth | Calls confirmed | Notes |
 | --- | --- | --- | --- |
-| Jellyfin 12.4.0 | API key | `/health`, `/System/Info/Public`, `Items`; `POST Library/Refresh`, `POST Items/{id}/Refresh` (used live) | Needs a dedicated key, created in Dashboard › API Keys |
+| Jellyfin 12.4.0 | API key | `/health`, `/System/Info/Public`, `Items`, `Users` and `Library/MediaFolders` (for `account_check`); `POST Library/Refresh`, `POST Items/{id}/Refresh` (used live) | Needs a dedicated key, created in Dashboard › API Keys |
 | Sonarr 4.0.20 | `X-Api-Key` | `/ping`, `system/status`, `health`, `queue`, `qualityprofile`, `release`; `POST command` (`SeriesSearch`, `SeasonSearch`), `command/{id}`, `PUT series/editor` | Profile 6 "Default" |
 | Radarr 7.0.3 | `X-Api-Key` | the same as Sonarr, with `MoviesSearch`, `movie/{id}` and `PUT movie/editor` (search and editor used live) | Profiles 6 "Default", 8 "Early Release - Temporary" |
 | Prowlarr 3.1.0 | `X-Api-Key` | `/ping`, `system/status`, `health`, `indexer`, `indexerstatus` | 2 indexers |
-| Seerr 3.5.2 | `X-Api-Key` | `status`, `search`, `movie/{id}`, `tv/{id}`, `request`, `request/count`, `DELETE request/{id}` (used live; the media goes back to unrequested); spec has `POST request/{id}/retry` | Spec also has `DELETE media/{id}/file`, which deletes files: never called |
+| Seerr 3.5.2 | `X-Api-Key` | `status`, `search`, `movie/{id}`, `tv/{id}`, `user`, `user/{id}/quota`, `settings/main` (only quotas, sign-in switches and default permissions leave the desk; it also holds the API key), `request`, `request/count`, `DELETE request/{id}` (used live; the media goes back to unrequested); spec has `POST request/{id}/retry` | Spec also has `DELETE media/{id}/file`, which deletes files: never called |
 | Bazarr 1.6.2 | `X-API-KEY` | `system/status`, `badges`, `system/health`, `GET movies?radarrid[]=` and `episodes?seriesid[]=` (`missing_subtitles`), `PATCH movies?radarrid=&action=search-missing` and `PATCH series?seriesid=&action=search-missing` | The search runs before Bazarr answers |
 | Transmission | Basic auth + session ID | RPC `session-get`, `session-stats` through gluetun's port 9091 | Credentials from `services/transmission/.env` |
 | Maintainerr 3.33.0 | none (loopback only) | `rules`, `rules/constants` (for `server_guide` and the pinned post) | Property ids map to names through the constants |
@@ -547,7 +554,8 @@ refresh, plus explaining searches and cancelling requests. Left out:
 
 - **Per-person lookups** (your requests, your playback session, unlocking
   your account). They need a Discord-to-Jellyfin mapping someone has to
-  maintain.
+  maintain. Revised 2026-12-06: a settings-only account lookup by username
+  was added, without a mapping; requests, sessions and unlocking stay out.
 - **Long-term memory** and **unmentioned replies in threads**. Easy to add
   later if they turn out to be missed.
 - **Editing a request.** She cancels, and the person re-requests in Seerr,

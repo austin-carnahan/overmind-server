@@ -26,15 +26,16 @@ Diagnosis (`tools.py`):
 
 | Tool | What it does |
 | --- | --- |
-| `service_health` | Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr, Transmission, Cleanuparr: working / has problems / not answering / stopped, plus whether the VPN is connected |
+| `service_health` | Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr, Transmission, Cleanuparr: working / has problems / not answering / stopped, plus whether the VPN is connected. Health checks in `IGNORED_HEALTH` (`services.py`) are skipped: Prowlarr's indexer-proxy check, because the Cloudflare solver is idle |
 | `find_title` | Up to three matches: Seerr state and requests, whether Sonarr/Radarr have it, episodes on the server, current downloads, in Jellyfin |
 | `queue_summary` | Everything downloading or waiting to import, with progress and problem messages |
 | `why_nothing_qualifies` | A live release search for a title (a show's first incomplete season by default), with rejections grouped by reason and the profile's size limit in GB. Once per title per 30 minutes |
 | `indexer_health` | Prowlarr indexers enabled and failing, as counts only |
-| `storage_level` | Plenty / getting full (<20% free) / full (<5%) |
+| `storage_level` | Plenty / getting full (<20% free) / full (<5%), with free and total space and the percentage used, summed over the distinct disks of `OVERMIND_DESK_STORAGE_PATHS` |
 | `remote_access_check` | Jellyfin on the server, then Jellyfin and Seerr through their public Funnel addresses, resolved through public DNS so the check takes the same route an outside visitor does |
 | `cleanuparr_recent` | Cleanuparr's recent events and the number of active strikes |
 | `server_guide` | The channel's pinned start-here post rendered with live settings, plus those settings: Maintainerr's deletion rules in words, Leaving Soon days, Seerr's request limit, Bazarr's languages ([pinned post](#the-pinned-start-here-post)) |
+| `account_check` | One account's settings by Jellyfin username: Jellyfin state (working, locked, disabled), libraries, remote access and streaming cap, video conversion, default audio and subtitle preferences; Seerr account (or "made on first sign-in" with the default permissions), request permissions, automatic approval, request-limit use. Never email, password, devices, watch history or requests |
 | `escalate` | Appends to `/var/lib/overmind/desk/escalations.jsonl` |
 
 Fixes (`fixes.py`). Each checks its guard, makes one change, then checks the
