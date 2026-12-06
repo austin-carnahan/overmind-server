@@ -146,7 +146,8 @@ taste; they never name titles, so nothing here becomes a shortlist.
 Every title you post carries its link from `scores`: its Rotten Tomatoes
 page, or IMDb when there isn't one. Write it as `[Title](<https://…>)`; the
 angle brackets keep Discord from unfurling a big preview for each link. If
-`scores` has no link, post the title without one; never make a link up.
+`scores` has no link, post the title in bold without link brackets
+(never `[Title](<>)` with an empty address); never make a link up.
 Give the critics' score for acclaimed picks, the audience score when that's
 the evidence, and no score for cult or good-bad picks.
 
