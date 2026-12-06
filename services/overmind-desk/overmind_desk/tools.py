@@ -1,6 +1,7 @@
 """What each tool does, as plain functions over Clients. Results are short,
 plain-language facts for the agent to explain; server.py adds limits,
 logging and redaction. Read-only: nothing here changes a service."""
+import datetime as dt
 import os
 
 from .http import ServiceError
@@ -106,6 +107,69 @@ def queue_summary(c: Clients) -> dict:
     for i in items:
         i.pop("_movie_id"), i.pop("_series_id")
     return {"downloads": items, "count": len(items), "errors": errors}
+
+
+NEW_DAYS = 14
+
+
+def server_snapshot(c: Clients, storage_paths, now: dt.datetime | None = None) -> dict:
+    """The state of the server in one look: downloading now, new on the server, requested and waiting
+    for a copy, library size and space. A section whose service doesn't answer says so; the rest stand."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    cutoff = (now - dt.timedelta(days=NEW_DAYS)).strftime("%Y-%m-%dT%H:%M:%S")
+    out, errors = {}, []
+
+    downloading = queue_summary(c)
+    out["downloading"] = [{k: d[k] for k in ("what", "state", "progress_percent", "time_left")}
+                          for d in downloading["downloads"]]
+    errors += downloading["errors"]
+
+    try:
+        movies, shows = [], {}
+        for i in c.jellyfin_recent():
+            if str(i.get("DateCreated") or "")[:19] < cutoff:
+                continue
+            if i.get("Type") == "Movie":
+                movies.append(f"{i.get('Name')} ({i.get('ProductionYear')})".replace(" (None)", ""))
+            elif i.get("Type") == "Episode" and i.get("SeriesName"):
+                shows[i["SeriesName"]] = shows.get(i["SeriesName"], 0) + 1
+        out["new_on_server"] = {"days": NEW_DAYS, "movies": movies[:30],
+                                "shows": [f"{name}: {n} new episode{'s' if n > 1 else ''}"
+                                          for name, n in list(shows.items())[:20]]}
+    except ServiceError as exc:
+        errors.append(f"Jellyfin {exc}")
+
+    busy = {d["what"].split(" S")[0] for d in downloading["downloads"]}
+    waiting = []
+    try:
+        for m in c.radarr_movies():
+            what = f"{m.get('title')} ({m.get('year')})"
+            if m.get("monitored") and not m.get("hasFile") and m.get("isAvailable", True) and what not in busy:
+                waiting.append((m.get("added") or "", what))
+    except ServiceError as exc:
+        errors.append(f"Radarr {exc}")
+    try:
+        for sr in c.sonarr_series():
+            st = sr.get("statistics") or {}
+            have, want = st.get("episodeFileCount") or 0, st.get("episodeCount") or 0
+            if sr.get("monitored") and want > have and sr.get("title") not in busy:
+                waiting.append((sr.get("added") or "", f"{sr.get('title')}: {want - have} episodes missing"))
+    except ServiceError as exc:
+        errors.append(f"Sonarr {exc}")
+    waiting.sort(reverse=True)
+    out["requested_waiting_for_a_copy"] = {"count": len(waiting), "newest": [w for _, w in waiting[:10]]}
+
+    try:
+        n = c.jellyfin_counts()
+        out["library"] = {"movies": n.get("MovieCount"), "shows": n.get("SeriesCount"),
+                          "episodes": n.get("EpisodeCount")}
+    except ServiceError as exc:
+        errors.append(f"Jellyfin {exc}")
+    out["space"] = storage_level(storage_paths)
+    out["errors"] = errors
+    out["note"] = ("New on the server is ready to watch tonight. Don't offer to request anything downloading "
+                   "or waiting for a copy: say it's on its way.")
+    return out
 
 
 def find_title(c: Clients, title: str) -> dict:

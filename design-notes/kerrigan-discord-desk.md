@@ -262,6 +262,14 @@ reused in every answer.
   and `/similar`, and Rotten Tomatoes/IMDb scores (`movie/{id}/ratingscombined`,
   `tv/{id}/ratings`). Seerr gets Rotten Tomatoes through an unofficial
   route; if it breaks, `scores` returns no RT score and IMDb links.
+- **Knowing what's here.** Every recommendation result has `on_server`: yes,
+  partly, downloading now (with progress, from the Radarr/Sonarr queues by
+  TMDB id), requested and waiting for a copy, or no. `server_snapshot`
+  (added 2026-12-06 at the admin's request: she should know the server's
+  state for any answer) gives the whole picture: downloading now, new on
+  the server in the last two weeks, waiting for a copy, library size and
+  space. She checks it before recommending, so new arrivals become "watch
+  tonight" picks and nothing on its way gets offered as a request.
 - **Links.** Every posted title carries its Rotten Tomatoes page, else its
   IMDb page. The redactor lets exactly those URL shapes through (a title
   page on either site), nothing else from them.

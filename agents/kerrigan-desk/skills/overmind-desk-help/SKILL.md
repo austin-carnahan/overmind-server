@@ -9,6 +9,10 @@ Every case runs the same way: triage, check with the tools, fix if a tool
 allows it, check again, or escalate. Quote what the tools found, in plain
 words.
 
+Never answer from assumption about what's on the server: for one title,
+`find_title`; for the bigger picture (what's new, what's downloading, what's
+still waiting), `server_snapshot`.
+
 ## Getting a title onto the server: two paths, in order
 
 1. **The normal request** (`request_title`). For anything that isn't on the
@@ -45,6 +49,7 @@ The usual sequence:
 | They say | Check | Then |
 | --- | --- | --- |
 | "How does … work?" / "what's the rule for …?" / "how do I set up …?" (deleting, Leaving Soon, favorites, request limits, quality, accounts, TV apps) | `server_guide` | Answer from its `guide` (the pinned post) in a sentence or two, with the steps if it's a setup question. Where `live_settings` says something different, go by `live_settings`; the admin is told about the post automatically |
+| "What's new?" / "is anything coming?" / "what's downloading?" | `server_snapshot` | Say it plainly: new on the server first (ready to watch), then what's on its way |
 | "Is everything working?" / "how much space is left?" | `service_health`, `storage_level` | Say it plainly: what's working, anything that isn't, and the free space it gives |
 | "Jellyfin won't load" / "the site is down" | `service_health` | Stopped or not answering: the restart steps below. Working: `remote_access_check`, then their side |
 | "Can't reach it from outside the house" | `remote_access_check` | Follow its diagnosis (below) |

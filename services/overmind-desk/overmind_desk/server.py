@@ -33,8 +33,9 @@ INSTRUCTIONS = """Tools for helping friends and family with the Overmind media s
 watching, Seerr for requesting, Sonarr/Radarr/Prowlarr/Transmission for downloading, Bazarr for
 subtitles, Cleanuparr for clearing bad downloads, Maintainerr for clearing watched titles). Diagnose
 with these tools before answering; for questions about how the server works, use server_guide, and
-for one person's account settings, account_check; for recommendations, discover_titles, more_like and
-scores (post each title with its link). Never claim something is fixed unless a tool
+for one person's account settings, account_check; for recommendations, server_snapshot first, then discover_titles, more_like and
+scores (post each title with its link; on_server says whether it's here, downloading now or waiting).
+For what's on the server or arriving, server_snapshot. Never claim something is fixed unless a tool
 confirmed it. When a problem needs the admin, use escalate. A result with "done": false is a refusal
 or a question to put to the person; "escalate": true means pass it on. restart_service,
 cancel_request and request_title only describe what they would do until called again with
@@ -96,6 +97,14 @@ def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=
         """Everything downloading or waiting to import right now, with progress and any problem messages
         (for example a blocked import because the file isn't a real video)."""
         return run("queue_summary", {}, lambda: tools.queue_summary(clients))
+
+    @mcp.tool
+    def server_snapshot() -> dict:
+        """The server's current state in one look: what's downloading now (with progress), what's new on the
+        server in the last two weeks (ready to watch tonight), what's requested and still waiting for a copy,
+        library size and free space. Use it before recommending, for "what's new?", "is anything coming?",
+        and whenever an answer depends on what's here or on its way."""
+        return run("server_snapshot", {}, lambda: tools.server_snapshot(clients, cfg.storage_paths))
 
     @mcp.tool
     def why_nothing_qualifies(title: str, season: int | None = None) -> dict:

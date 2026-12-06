@@ -9,11 +9,12 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from .http import ServiceError
 from .services import Clients
 
 # on_server: one unmistakable word per state. (A "here" field reading
 # "not here" was misread as on the server in testing.)
-STATUS = {2: "requested, not yet", 3: "requested, not yet", 4: "partly", 5: "yes"}
+STATUS = {2: "requested, waiting for a copy", 3: "requested, waiting for a copy", 4: "partly", 5: "yes"}
 SORTS = {"rating": "vote_average.desc", "popular": "popularity.desc", "new": "primary_release_date.desc"}
 TV_SORTS = {"rating": "vote_average.desc", "popular": "popularity.desc", "new": "first_air_date.desc"}
 POSTED_WEEKS = 26          # Fresh Friday doesn't repeat a title within this many weeks
@@ -46,6 +47,52 @@ def _item(r: dict, kind: str | None = None) -> dict:
             "tmdb_rating": r.get("voteAverage"), "votes": r.get("voteCount"),
             "about": (r.get("overview") or "")[:180],
             "on_server": STATUS.get((r.get("mediaInfo") or {}).get("status"), "no")}
+
+
+def downloads(c: Clients) -> dict:
+    """What's downloading now, by (media_type, tmdb_id): a short phrase such as
+    "downloading now, 40%, 0:20:00 left". Empty if Radarr/Sonarr don't answer."""
+    from .tools import _queue_entry
+    out = {}
+    for name, kind, key, list_fn in (("radarr", "movie", "movie", c.radarr_movies),
+                                     ("sonarr", "tv", "series", c.sonarr_series)):
+        try:
+            records = c.queue(name)
+            by_id = None
+            for rec in records:
+                tmdb = (rec.get(key) or {}).get("tmdbId")
+                if not tmdb:                      # older queue records carry only the Radarr/Sonarr id
+                    if by_id is None:
+                        by_id = {i.get("id"): i.get("tmdbId") for i in list_fn()}
+                    tmdb = by_id.get(rec.get("movieId" if kind == "movie" else "seriesId"))
+                if not tmdb:
+                    continue
+                e = _queue_entry(rec, kind)
+                k = (kind, int(tmdb))
+                if kind == "tv":
+                    n = out.get(k, (0,))[0] + 1
+                    out[k] = (n, f"downloading now: {n} episode{'s' if n > 1 else ''} in progress")
+                else:
+                    state = "downloading now" if e["state"] == "downloading" else e["state"]
+                    bits = [state] + ([f"{e['progress_percent']}%"] if e["progress_percent"] is not None else []) \
+                        + ([f"{e['time_left']} left"] if e.get("time_left") else [])
+                    out[k] = (1, ", ".join(bits))
+        except ServiceError:
+            continue
+    return {k: v[1] for k, v in out.items()}
+
+
+def mark_downloads(c: Clients, titles: list) -> list:
+    """Replace on_server with the download state for anything downloading right now."""
+    if not titles:
+        return titles
+    dl = downloads(c)
+    for t in titles:
+        kind = t.get("media_type") or ("movie" if t.get("type") == "movie" else "tv")
+        state = dl.get((kind, int(t.get("tmdb_id") or 0)))
+        if state and t.get("on_server") != "yes":
+            t["on_server"] = state if t.get("on_server") != "partly" else f"partly; {state}"
+    return titles
 
 
 def _pmap(fn, items, workers=8):
@@ -92,7 +139,7 @@ def discover_titles(c: Clients, kind: str = "movie", keyword: str = "", genre: s
     if year_to:
         params[f"{date}Lte"] = f"{int(year_to)}-12-31"
     results = c.seerr_get(f"/discover/{'movies' if kind == 'movie' else 'tv'}", **params).get("results") or []
-    return {"found": bool(results), "titles": [_item(r, kind) for r in results[:20]],
+    return {"found": bool(results), "titles": mark_downloads(c, [_item(r, kind) for r in results[:20]]),
             "note": "TMDB tags are loose (a movie set at Christmas counts as a Christmas movie): use judgment. "
                     "Get scores and links with scores before posting."}
 
@@ -121,7 +168,7 @@ def more_like(c: Clients, title: str, year: int | None = None, media_type: str |
                 seen.add(x.get("id"))
                 out.append(_item(x, kind))
     return {"found": bool(out), "like": f"{r.get('title') or r.get('name')} ({_year(r)})".replace(" ()", ""),
-            "titles": out[:20]}
+            "titles": mark_downloads(c, out[:20])}
 
 
 def score(c: Clients, tmdb_id: int, media_type: str) -> dict:
@@ -157,7 +204,8 @@ def scores(c: Clients, items: list) -> dict:
     if not wanted:
         return {"found": False, "note": "Give titles as {tmdb_id, media_type}, or {title, year}.",
                 "not_found": missing}
-    out = {"found": True, "titles": _pmap(lambda w: score(c, *w), wanted),
+    out = {"found": True, "titles": mark_downloads(c, [{**t, "media_type": w[1]} for w, t in
+                                                         zip(wanted, _pmap(lambda w: score(c, *w), wanted))]),
            "note": "Post each title with its link. No link: say so rather than inventing one."}
     if missing:
         out["not_found"] = missing
@@ -263,7 +311,8 @@ def fresh_picks(c: Clients, today: dt.date | None = None) -> dict:
     cut_scores = _pmap(lambda x: score(c, x[0]["id"], "movie"), cands)
     deep = [{**s, "why": why, "about": _item(r)["about"]} for (r, why), s in zip(cands, cut_scores)
             if _good(s, 85, 7.4, r.get("voteAverage"))]
-    return {"new": new[:10], "deep_cuts": deep[:8], "skipped_already_posted": len(posted),
+    return {"new": mark_downloads(c, new[:10]), "deep_cuts": mark_downloads(c, deep[:8]),
+            "skipped_already_posted": len(posted),
             "note": "Pick 3 new and 1-2 deep cuts by your taste, post them with their links, then call "
                     "fresh_posted with the tmdb_ids you posted."}
 

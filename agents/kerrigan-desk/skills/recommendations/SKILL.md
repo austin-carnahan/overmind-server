@@ -154,7 +154,10 @@ nothing here becomes a shortlist.
 
 ## Building a list
 
-1. **Gather about 25 candidates, starting from what you know.** First
+1. **Know what's on the shelf.** `server_snapshot` first: what's new on the
+   server (ready tonight: a great fit there can lead the list), what's
+   downloading, and what's waiting for a copy.
+2. **Gather about 25 candidates, starting from what you know.** First
    write your own long list from film knowledge: the directors and
    movements that define the ask, the house favourites that fit, different
    countries and decades, the deep cuts and the wildcard. Then fill gaps
@@ -166,21 +169,22 @@ nothing here becomes a shortlist.
    favourites for every ask (an "action" or "comedy" list from them comes
    out the same each time), and its tags miss most wildcards. Use it to
    check and fill, not to choose.
-2. **Use judgment on the tags.** TMDB calls any film set at Christmas a
+3. **Use judgment on the tags.** TMDB calls any film set at Christmas a
    Christmas movie, and any adventure with jokes a comedy. Fine as a wildcard, not as the core. Drop shorts under
    about 70 minutes unless asked (TV specials often are).
-3. **`scores` for a shortlist of 8-10**, not just your final five, so you
+4. **`scores` for a shortlist of 8-10**, not just your final five, so you
    have alternatives (a title from a web list goes in as
    `{"title": ..., "year": ...}`). It gives the Rotten Tomatoes scores and
    reception, the runtime, whether it's on the server, and the link.
-4. **Pick by your taste**, in the shape above. Then check the list: five
+5. **Pick by your taste**, in the shape above. Then check the list: five
    picks (or the number asked)? Every limit in the ask met? Mixed (at least
    one from this century and one from before 1990, countries, animation,
    famous and lesser-known)? Is there a wildcard? Which lane is each pick in, and can you say in its pitch what
    it's great at? Replace anything vanilla.
-5. **Shelf check:** say which are on the server ("watch tonight") and
-   which aren't.
-6. **Post it** (format below), then offer to get the ones that aren't here.
+6. **Shelf check** from each pick's `on_server`: "yes" is "watch tonight";
+   "downloading now" or "waiting for a copy" means it's on its way (say so,
+   never offer to request it); "no" is one you can get.
+7. **Post it** (format below), then offer to get the ones that aren't here.
 
 ### The format
 

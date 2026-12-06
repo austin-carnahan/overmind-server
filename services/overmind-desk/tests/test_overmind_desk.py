@@ -263,7 +263,7 @@ class DeskTest(DeskBase):
             "refresh_library", "refresh_metadata", "research", "subtitle_search", "retry_request",
             "cancel_request", "restart_service", "promote_early_release", "propose_download",
             "proposal_status", "server_guide", "account_check", "request_title", "discover_titles", "more_like",
-            "scores", "fresh_picks", "fresh_posted"]))
+            "scores", "fresh_picks", "fresh_posted", "server_snapshot"]))
 
     def test_service_health(self):
         r = self.call("service_health")
@@ -302,6 +302,34 @@ class DeskTest(DeskBase):
         self.assertEqual(r["count"], 1)
         self.assertEqual(r["downloads"][0]["what"], "Dune (2021)")
         self.assertEqual(r["downloads"][0]["progress_percent"], 100)
+
+    def test_server_snapshot(self):
+        import datetime as dt
+        recent = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.0000000Z")
+        saved = dict(ROUTES)
+        ROUTES["/jellyfin/Items"] = (200, {"Items": [
+            {"Type": "Movie", "Name": "Arrival", "ProductionYear": 2016, "DateCreated": recent},
+            {"Type": "Episode", "Name": "Pilot", "SeriesName": "Severance", "DateCreated": recent},
+            {"Type": "Episode", "Name": "Two", "SeriesName": "Severance", "DateCreated": recent},
+            {"Type": "Movie", "Name": "Old News", "ProductionYear": 1999, "DateCreated": "2020-01-01T00:00:00Z"}]})
+        ROUTES["/jellyfin/Items/Counts"] = (200, {"MovieCount": 120, "SeriesCount": 30, "EpisodeCount": 900})
+        ROUTES["/radarr/api/v3/movie"] = (200, saved["/radarr/api/v3/movie"][1] + [
+            {"id": 11, "title": "Heat", "year": 1995, "tmdbId": 949, "monitored": True, "hasFile": False,
+             "isAvailable": True, "added": "2026-12-01T00:00:00Z"}])
+        try:
+            r = self.call("server_snapshot")
+        finally:
+            ROUTES.clear(); ROUTES.update(saved)
+        self.assertEqual(r["downloading"][0]["what"], "Dune (2021)")
+        self.assertEqual(r["new_on_server"]["movies"], ["Arrival (2016)"])           # Old News is too old
+        self.assertEqual(r["new_on_server"]["shows"], ["Severance: 2 new episodes"])
+        waiting = r["requested_waiting_for_a_copy"]["newest"]
+        self.assertIn("Heat (1995)", waiting)
+        self.assertNotIn("Dune (2021)", waiting)                                    # it's in the queue
+        self.assertIn("Twin Peaks: 22 episodes missing", waiting)
+        self.assertEqual(r["library"], {"movies": 120, "shows": 30, "episodes": 900})
+        self.assertIn("level", r["space"])
+        self.assertEqual(r["errors"], [])
 
     def test_why_nothing_qualifies_and_limit(self):
         r = self.call("why_nothing_qualifies", {"title": "dune"})
@@ -914,6 +942,20 @@ class RecommendTest(FixBase):
         ROUTES["/seerr/api/v1/search"] = (200, {"results": [{**CULT, "mediaType": "movie"}]})
         r = self.call("scores", {"titles": [{"title": "Cult Gem", "year": 1985}]})
         self.assertEqual(r["titles"][0]["link"], "https://www.imdb.com/title/tt0088888/")
+
+    def test_downloading_shows_in_on_server(self):
+        saved = dict(ROUTES)
+        ROUTES["/radarr/api/v3/movie"] = (200, [{"id": 12, "title": "Fresh One", "tmdbId": 1001}])
+        ROUTES["/radarr/api/v3/queue"] = (200, {"records": [
+            {"movieId": 12, "movie": {"title": "Fresh One"}, "size": 1000, "sizeleft": 600,
+             "status": "downloading", "trackedDownloadState": "downloading", "timeleft": "00:20:00"}]})
+        try:
+            r = self.call("scores", {"titles": [{"tmdb_id": 1001, "media_type": "movie"},
+                                                {"tmdb_id": 2001, "media_type": "movie"}]})
+        finally:
+            ROUTES.clear(); ROUTES.update(saved)
+        self.assertEqual(r["titles"][0]["on_server"], "downloading now, 40%, 00:20:00 left")
+        self.assertEqual(r["titles"][1]["on_server"], "no")
 
     def test_more_like(self):
         r = self.call("more_like", {"title": "Fresh One", "tmdb_id": 1001, "media_type": "movie"})

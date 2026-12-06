@@ -29,6 +29,7 @@ Diagnosis (`tools.py`):
 | `service_health` | Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr, Transmission, Cleanuparr: working / has problems / not answering / stopped, plus whether the VPN is connected. Health checks in `IGNORED_HEALTH` (`services.py`) are skipped: Prowlarr's indexer-proxy check, because the Cloudflare solver is idle |
 | `find_title` | Up to three matches: Seerr state and requests, whether Sonarr/Radarr have it, episodes on the server, current downloads, in Jellyfin |
 | `queue_summary` | Everything downloading or waiting to import, with progress and problem messages |
+| `server_snapshot` | The server's state in one look: downloading now (progress, time left), new on the server in the last 14 days (Jellyfin, movies and shows with new-episode counts), requested and waiting for a copy (Radarr/Sonarr monitored and missing, newest 10 and a count), library counts, and space. A section whose service is down is listed in `errors`; the rest still answer |
 | `why_nothing_qualifies` | A live release search for a title (a show's first incomplete season by default), with rejections grouped by reason and the profile's size limit in GB. Once per title per 30 minutes |
 | `indexer_health` | Prowlarr indexers enabled and failing, as counts only |
 | `storage_level` | Plenty / getting full (<20% free) / full (<5%), with free and total space and the percentage used, summed over the distinct disks of `OVERMIND_DESK_STORAGE_PATHS` |

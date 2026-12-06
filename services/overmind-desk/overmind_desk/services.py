@@ -40,6 +40,17 @@ class Clients:
         data = get_json(f"{self.cfg.jellyfin.url}/Items?{q}", headers=self._jf_headers(), timeout=self.t) or {}
         return data.get("Items", [])
 
+    def jellyfin_recent(self, limit: int = 150) -> list:
+        """Movies and episodes, newest added first."""
+        q = urllib.parse.urlencode({"SortBy": "DateCreated", "SortOrder": "Descending", "Recursive": "true",
+                                    "IncludeItemTypes": "Movie,Episode", "Limit": str(int(limit)),
+                                    "Fields": "DateCreated,ProductionYear"})
+        data = get_json(f"{self.cfg.jellyfin.url}/Items?{q}", headers=self._jf_headers(), timeout=self.t) or {}
+        return data.get("Items", [])
+
+    def jellyfin_counts(self) -> dict:
+        return get_json(f"{self.cfg.jellyfin.url}/Items/Counts", headers=self._jf_headers(), timeout=self.t) or {}
+
     def jellyfin_users(self) -> list:
         return get_json(f"{self.cfg.jellyfin.url}/Users", headers=self._jf_headers(), timeout=self.t) or []
 
