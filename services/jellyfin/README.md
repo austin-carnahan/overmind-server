@@ -32,8 +32,13 @@ Movies and Shows libraries, so nothing here is ever queued for deletion.
 
 - **Library type: Shows.** Each magazine is a series, each issue a season,
   each film an episode, so issues browse as seasons and Next Up works:
-  `Wholphin (2005)/Season 01/Wholphin (2005) - S01E03 - <film>.mkv`;
-  bonus discs and extras go in `Season 00`.
+  `Wholphin (2005)/Season 01/Wholphin (2005) - S01E03 - <film>.mkv`.
+  A bonus disc goes in `Season 00` as specials, with `airsbefore_season` in
+  each episode NFO so it sorts next to its issue (the issue 7 bonus disc),
+  and both `season00-poster.jpg` and `season-specials-poster.jpg`. Disc
+  menu loops that aren't films go in the season's `extras/`, with no NFO
+  (issue 10). Menu pages that are complete films, with the menu text
+  burned into the opening, are ordinary episodes after the menu's own list.
 - **Internet metadata off** for this library. TMDb/TVDB don't list most of
   these films and would mismatch them; titles come from the file names and
   the season posters from the disc covers.
@@ -48,6 +53,15 @@ Movies and Shows libraries, so nothing here is ever queued for deletion.
   ~16 KB/s against ~5.8 MB/s direct. This is a plain HTTPS download from a
   library, so the PIA requirement for torrent traffic doesn't apply. The Pi
   only receives the finished encodes.
+- **Damaged uploads.** A matching MD5 only proves the download equals the
+  upload; some uploads were ripped with unreadable sectors filled with
+  zeros. Before encoding, count all-zero 2048-byte sectors in each VOB.
+  Issue 3 lost a whole title set this way, and issue 9 lost the middle of
+  Sparks and the end of Jerrycan. The Archive's own MP4s are made from the
+  same image, so they don't help. A partly readable film is kept: the
+  readable sectors are joined with a short title card where footage is
+  missing, and the NFO title says "(incomplete)". Issue 6 isn't on the
+  Archive at all.
 - **Artwork.** Each issue's cover is the season poster
   (`seasonNN-poster.jpg` in the series folder). Season backdrops go in the
   season folder as `backdrop.jpg`, `backdrop-1.jpg`, …: cover spreads,
