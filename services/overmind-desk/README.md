@@ -38,7 +38,7 @@ Diagnosis (`tools.py`):
 | `account_check` | One account's settings by Jellyfin username: Jellyfin state (working, locked, disabled), libraries, remote access and streaming cap, video conversion, default audio and subtitle preferences; Seerr account (or "made on first sign-in" with the default permissions), request permissions, automatic approval, request-limit use. Never email, password, devices, watch history or requests |
 | `discover_titles` | TMDB discovery through Seerr: keyword (resolved to TMDB keyword ids), genre, years, minimum votes, sort; 20 titles with tmdb_id and whether they're on the server |
 | `more_like` | TMDB recommendations and similar titles for one title |
-| `scores` | Rotten Tomatoes critics/audience/Certified Fresh, IMDb, runtime, on-server, and the link to post (RT page, else IMDb) for up to 10 titles |
+| `scores` | Rotten Tomatoes critics/audience/Certified Fresh and a plain reception line (who loved it; audiences far above critics), IMDb, runtime, on-server, and the link to post (RT page, else IMDb); takes tmdb_ids or {title, year} for up to 10 titles |
 | `fresh_picks` | Fresh Friday candidates: movies out at home in the last 14 days and new shows with good scores, plus deep cuts (15+ years old, 100-4,000 TMDB votes, good scores) from the new picks' recommendations or the "cult film" keyword; skips titles in `fresh.json`. Once per 30 minutes |
 | `fresh_posted` | Records posted tmdb_ids in `/var/lib/overmind/desk/fresh.json` for 26 weeks |
 | `escalate` | Appends to `/var/lib/overmind/desk/escalations.jsonl` |

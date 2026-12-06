@@ -18,15 +18,19 @@ POSTED_WEEKS = 26          # Fresh Friday doesn't repeat a title within this man
 NEW_DAYS = 14              # "new" = out on streaming or digital within this many days
 DEEP_CUT_AGE = 15          # years: a deep cut is at least this old...
 DEEP_CUT_VOTES = (100, 4000)   # ...and known, but not famous (TMDB vote count)
-RT_FLOOR = 85              # the recommendations skill's floor: critics 85% or Certified Fresh
+ACCLAIMED = 85             # critics' score that counts as acclaimed (or Certified Fresh)
 
 
-def floor(rt_critics, rt_label) -> str:
+def reception(rt_critics, rt_audience, rt_label) -> str:
+    """Evidence for the skill's lanes, not a verdict: who loved it, and whether audiences and critics
+    disagree (a sign of a cult or crowd favourite critics missed)."""
     if rt_critics is None:
-        return "no Rotten Tomatoes score: judge by IMDb and reviews"
-    if rt_critics >= RT_FLOOR or rt_label == "Certified Fresh":
-        return "clears the floor"
-    return "BELOW THE FLOOR: only with a reason you state in its pitch (a cult favourite critics got wrong)"
+        return "no Rotten Tomatoes score: go by IMDb and what people say"
+    words = ("critics love it" if rt_critics >= ACCLAIMED or rt_label == "Certified Fresh"
+             else "critics mixed" if rt_critics >= 60 else "critics panned it")
+    if rt_audience is not None and rt_audience - rt_critics >= 20:
+        words += "; audiences like it far more than critics (a possible cult or crowd favourite)"
+    return words
 
 
 def _year(r: dict) -> str:
@@ -129,7 +133,7 @@ def score(c: Clients, tmdb_id: int, media_type: str) -> dict:
     return {"title": details.get("title") or details.get("name"), "year": _year(details),
             "type": "movie" if media_type == "movie" else "TV show", "tmdb_id": tmdb_id,
             "rt_critics": rt.get("criticsScore"), "rt_audience": rt.get("audienceScore"),
-            "rt_label": rt.get("criticsRating"), "floor": floor(rt.get("criticsScore"), rt.get("criticsRating")),
+            "rt_label": rt.get("criticsRating"), "reception": reception(rt.get("criticsScore"), rt.get("audienceScore"), rt.get("criticsRating")),
             "imdb": imdb.get("criticsScore"),
             "runtime_min": runtime, "here": STATUS.get((details.get("mediaInfo") or {}).get("status"), "not here"),
             "link": rt.get("url") or imdb_url or ""}
@@ -201,7 +205,7 @@ def _home_release(details: dict) -> str:
 
 
 def _good(s: dict, rt_min: int, tmdb_min: float, tmdb_rating) -> bool:
-    if s.get("rt_critics") is not None:
+    if s.get("rt_critics") is not None:     # Fresh Friday's new picks: acclaim is the lane
         return s["rt_critics"] >= rt_min or s.get("rt_label") == "Certified Fresh"
     return (tmdb_rating or 0) >= tmdb_min
 

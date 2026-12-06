@@ -289,7 +289,7 @@ def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=
     def scores(titles: list[dict]) -> dict:
         """Rotten Tomatoes critics and audience scores (and Certified Fresh), the IMDb rating, the runtime,
         whether it's on the server, and the link to post with it (its Rotten Tomatoes page, else IMDb), for
-        whether it clears your score floor, for up to 10 titles given as {"tmdb_id": ..., "media_type": "movie"
+        how critics and audiences received it, for up to 10 titles given as {"tmdb_id": ..., "media_type": "movie"
         or "tv"} or, for one from a web list, {"title": ..., "year": ...}."""
         return run("scores", {"titles": titles[:10]}, lambda: recommend.scores(clients, titles))
 

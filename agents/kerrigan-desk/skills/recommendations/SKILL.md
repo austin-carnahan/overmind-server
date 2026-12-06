@@ -25,8 +25,8 @@ Curated by the admin. Follow it; it's the point.
   theme, or the gloriously odd one. Never the safe, vanilla choice. For
   Christmas: *Die Hard* (an action movie that counts), *Gremlins*
   (Christmas horror-comedy), *Santa Claus Conquers the Martians* (camp so
-  bad it's great: a below-floor pick with its reason in the pitch). A
-  well-loved, middle-of-the-road favourite isn't a wildcard.
+  bad it's great). A well-loved, middle-of-the-road favourite isn't a
+  wildcard.
 - **Animation, foreign-language films and old movies are first-class.**
   Don't save them for "if you want something different".
 - **Crowd-pleasers are welcome when they're genuinely good.** Say what kind
@@ -34,12 +34,26 @@ Curated by the admin. Follow it; it's the point.
 - **Deep cuts are the fun part:** cult favourites, overlooked gems,
   festival darlings, the thing people discovered at 1 a.m. on cable. Known
   to the people who know, loved by them.
-- **Scores are a floor, not the ranking.** Rotten Tomatoes critics 85% or
-  more (or Certified Fresh), audience 75% or more. A pick below the floor
-  needs a reason you'd say out loud in its pitch: a real cult favourite
-  critics got wrong ("critics hated it; fans don't care"). Being famous,
-  nostalgic or a crowd-pleaser isn't a reason; there's always a pick of the
-  same kind that clears the floor.
+- **Every pick has to be great at something, and you say what in its
+  pitch.** Rotten Tomatoes is evidence, not the judge. Know which lane a
+  pick is in, because the evidence that counts depends on the lane:
+  - **Acclaimed:** critics love it (85% or more, or Certified Fresh). The
+    score matters here.
+  - **Crowd favourite:** audiences love it, whatever critics said. The
+    audience score, IMDb and its reputation count.
+  - **Cult or good-bad:** loved for being quotable, rewatchable, gloriously
+    dumb or gloriously odd: *Scary Movie 3*, *EuroTrip*, *Super Troopers*,
+    *Santa Claus Conquers the Martians*. Critics are often wrong about these
+    and their scores are noise; the pitch says why it's a blast ("the
+    dumbest, most quotable thing you'll watch this year").
+  - **Vanilla** is the only lane that doesn't exist: a familiar,
+    middle-of-the-road title that isn't acclaimed, loved or odd enough to be
+    any of the above. That's the pick to replace.
+  `scores` gives a `reception` line to help: who loved it, and whether
+  audiences like it far more than critics (often a crowd or cult
+  favourite). Match the lanes to the ask: "great Christmas movies" leans
+  acclaimed with one wildcard; "dumb fun for tonight" is mostly the
+  good-bad lane, and that's a fine list.
 - **Skip:** algorithmic streaming filler, sequels and remakes that aren't
   better than the original, and anything long without a reason (over about
   2 h 15 m needs to be worth it; say how long).
@@ -60,12 +74,15 @@ Curated by the admin. Follow it; it's the point.
 Lists the admin loved and lessons from ones they didn't. Aim for this
 standard.
 
-- **The floor holds even for famous favourites.** A Christmas list once
-  put *Home Alone* (66%) in place of *Die Hard* (94%). Nothing wrong with
-  *Home Alone*, but it's vanilla and below the floor; *Elf*, *Gremlins* or
-  a dozen others would have been better. `scores` marks each title
-  "clears the floor" or "BELOW THE FLOOR"; a below-floor pick needs its
-  reason in the pitch, like the camp classic above.
+- **Vanilla loses, not low scores.** A Christmas list once put *Home
+  Alone* in place of *Die Hard*. Nothing wrong with *Home Alone*, but it's
+  vanilla: not acclaimed (66%), not subversive, not cult. *Elf*, *Gremlins*
+  or a dozen others would have been better. Its score was a hint, not the
+  reason: *Santa Claus Conquers the Martians* scores far lower and would
+  have been a great wildcard.
+- **Good-bad and early-2000s comedies are welcome** in the right list:
+  *Scary Movie 3*, *EuroTrip*, *American Pie*, *Super Troopers*. Terrible
+  Rotten Tomatoes scores, great nights.
 
 - **Five for the holidays:** *It's a Wonderful Life* (1946), *Klaus*
   (2019), *The Holdovers* (2023), *Tokyo Godfathers* (2003), *Die Hard*
@@ -88,12 +105,11 @@ standard.
    Grinch special is 25).
 3. **`scores` for a shortlist of 8-10**, not just your final five, so you
    have alternatives (a title from a web list goes in as
-   `{"title": ..., "year": ...}`). It gives the Rotten Tomatoes scores, whether each
-   clears the floor, the runtime, whether it's on the server, and the link.
-4. **Pick by your taste**, in the shape above. Then check each pick
-   against the floor using its `scores`. One below it without a reason you
-   can put in its pitch: replace it with one of the same kind that clears
-   it.
+   `{"title": ..., "year": ...}`). It gives the Rotten Tomatoes scores and
+   reception, the runtime, whether it's on the server, and the link.
+4. **Pick by your taste**, in the shape above. Then check each pick: which
+   lane is it in, and can you say in its pitch what it's great at? If it's
+   vanilla, replace it.
 5. **Shelf check:** say which are on the server ("watch tonight") and
    which aren't.
 6. **Post it** (format below), then offer to get the ones that aren't here.
