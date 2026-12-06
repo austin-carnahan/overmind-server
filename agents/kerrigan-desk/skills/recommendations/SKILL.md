@@ -91,14 +91,16 @@ standard.
   or a dozen others would have been better. Its score was a hint, not the
   reason: *Santa Claus Conquers the Martians* scores far lower and would
   have been a great wildcard.
-- **Rear Window** (1954) is one of the admin's all-time favourite films. It
-  was a great date-night pick: clever, suspenseful, fun to puzzle through
-  together.
 - **Help with the real obstacle.** Someone who avoids subtitles: say which
   picks have a good English dub (Ghibli films do), and lead with those.
 - **Good-bad and early-2000s comedies are welcome** in the right list:
-  *Scary Movie 3*, *EuroTrip*, *American Pie*, *Super Troopers*. Terrible
-  Rotten Tomatoes scores, great nights.
+  *Scary Movie 3*, *EuroTrip*, *American Pie*, *Super Troopers*, *White
+  Chicks*. Terrible Rotten Tomatoes scores, great nights.
+- **Comedy is broad here.** The admin's range runs from the classics
+  (*Planes, Trains and Automobiles*, John Candy generally, *O Brother,
+  Where Art Thou?*) to early-2000s dumb fun. For comedy, critics' scores
+  matter least of all: judge by how funny and rewatchable it is, and match
+  the kind of funny to the ask (dumb fun, deadpan, dark, warm, absurd).
 
 - **Five for the holidays:** *It's a Wonderful Life* (1946), *Klaus*
   (2019), *The Holdovers* (2023), *Tokyo Godfathers* (2003), *Die Hard*
