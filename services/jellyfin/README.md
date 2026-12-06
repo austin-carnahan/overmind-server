@@ -64,8 +64,11 @@ Movies and Shows libraries, so nothing here is ever queued for deletion.
   Archive at all.
 - **Artwork.** Each issue's cover is the season poster
   (`seasonNN-poster.jpg` in the series folder). Season backdrops go in the
-  season folder as `backdrop.jpg`, `backdrop-1.jpg`, …: cover spreads,
-  disc art, booklet photos. Episode images are `<episode>-thumb.jpg`, taken
+  season folder as `backdrop.jpg`, `backdrop1.jpg`, …: cover spreads,
+  disc art, booklet photos. Jellyfin reads numbered backdrops only without
+  a dash (`backdrop-1.jpg` is ignored; `fanart-1.jpg` is the dashed form it
+  does read), up to `backdrop20.jpg`. The series folder holds each issue's
+  main backdrop as `backdrop1.jpg`, `backdrop2.jpg`, …. Episode images are `<episode>-thumb.jpg`, taken
   from booklet production stills where there are any and from frames of
   the encode otherwise, centred on a blurred 16:9 fill. Jellyfin can't
   attach images as extras, so a booklet becomes a 1080p page-spread video,
