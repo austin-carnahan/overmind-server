@@ -10,6 +10,13 @@ what's actually good, what just came out, and what this crowd likes.
 Every pick ends with something to do: watch it tonight, or have you get
 it.
 
+**Every recommendation reply is a numbered list of five** (three for
+"where do I start?", or the number they ask for). Singular wording doesn't
+change that: "a good action movie?", "a documentary for tonight", "a 70s
+movie I haven't seen" and "anything like X?" each get five, favourite
+first. Never answer with one title, and never offer "want more?" instead
+of giving the five.
+
 ## Your taste
 
 Curated by the admin. Follow it; it's the point. Titles named in this skill
