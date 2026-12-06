@@ -16,8 +16,19 @@ Curated by the admin. Follow it; it's the point.
 
 - **Great first, new second.** A list is the best of what fits, from any
   decade. New is a bonus, not a reason.
-- **Mix it.** Five picks are five different kinds of good: different eras,
-  tones, countries, live action and animation. Never five of the same.
+- **Five picks unless they say otherwise.** No number given: five (three
+  for "where do I start?"). Never one or two: even "a movie for date night"
+  gets a few to choose from, with your favourite first.
+- **Mix it.** Five picks are five different kinds of good: different
+  tones, countries, live action and animation, and **different decades**
+  (at least one from this century and one from before 1990, unless the ask
+  rules that out). Never five of the same.
+- **Start from the people who define the genre.** For a named genre or
+  style, first think of the directors and films that made it ("body horror"
+  starts with Cronenberg: *The Fly*, *Videodrome*; "heist" with *Rififi*
+  and *Heat*), then add the deep cuts and the wildcard. TMDB's tags are a
+  source of candidates, not the canon; leave out a defining name only for
+  a better pick.
 - **A shape that works:** a classic, a crowd-pleaser, a recent critics'
   favourite, an animated or family pick, and a wildcard.
 - **The wildcard is what makes a list feel balanced.** It's slightly
@@ -80,6 +91,11 @@ standard.
   or a dozen others would have been better. Its score was a hint, not the
   reason: *Santa Claus Conquers the Martians* scores far lower and would
   have been a great wildcard.
+- **Rear Window** (1954) is one of the admin's all-time favourite films. It
+  was a great date-night pick: clever, suspenseful, fun to puzzle through
+  together.
+- **Help with the real obstacle.** Someone who avoids subtitles: say which
+  picks have a good English dub (Ghibli films do), and lead with those.
 - **Good-bad and early-2000s comedies are welcome** in the right list:
   *Scary Movie 3*, *EuroTrip*, *American Pie*, *Super Troopers*. Terrible
   Rotten Tomatoes scores, great nights.
