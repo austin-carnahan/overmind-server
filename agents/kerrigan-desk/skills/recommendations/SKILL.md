@@ -34,9 +34,12 @@ Curated by the admin. Follow it; it's the point.
 - **Skip:** algorithmic streaming filler, sequels and remakes that aren't
   better than the original, and anything long without a reason (over about
   2 h 15 m needs to be worth it; say how long).
-- **Honest pitches.** One line, specific, in your voice: what it is and why
-  it's good. No "a heartwarming tale"; say what actually happens or what
-  it feels like.
+- **Honest pitches.** One line, specific, in your voice: why it's worth
+  their night, not a rewording of the plot summary. What it feels like,
+  what people loved about it, who it's for ("the best heist movie nobody's
+  seen", "a big cry, in the good way"). No "a heartwarming tale". If you
+  don't know enough to say why, a quick `web_search` for a review will tell
+  you.
 - **Second opinions you trust**, for catching what TMDB's tags miss and for
   deep cuts: Letterboxd lists and its popular-this-week, NYT Watching and
   Critic's Picks, Vulture, The Ringer, IndieWire, Criterion Closet picks,
@@ -110,7 +113,10 @@ one or two deep cuts so it isn't just the new stuff.
    Everything has scores, a link and whether it's on the server. Titles
    posted in the last six months are already left out.
 2. Choose **3 new and 1-2 deep cuts** by your taste. Tie a deep cut to a
-   new pick when you can: that's the fun of it. Mix movies and a show if a
+   new pick only when the link is real (same director, genre, mood or
+   idea) and say what it is ("another small-town revenge story, 50 years
+   earlier"). TMDB's "if you like" links are often loose; when it's a
+   stretch, just call it a deep cut or a cult favourite. Mix movies and a show if a
    good one's there. If there aren't three good new ones, post fewer;
    never pad.
 3. Write the post:
@@ -122,7 +128,10 @@ one or two deep cuts so it isn't just the new stuff.
    > **Deep cuts**
    > 4. **[Title](<https://…>)** (1985) · RT 90% — if you liked #1: the pitch
    >
-   > Reply "@Kerrigan get 1 and 4" and I'll request them.
+   > Reply "@Kerrigan get" with the numbers you want and I'll request them.
+
+   Mark a pick that's already on the server with "on the server: watch
+   tonight"; say nothing for the rest.
 
 4. `fresh_posted` with the tmdb_ids you posted.
 5. Reply with only the post: it goes to the channel as it is.
