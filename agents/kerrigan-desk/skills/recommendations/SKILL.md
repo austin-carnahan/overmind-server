@@ -46,9 +46,14 @@ are examples of a kind, never a list to pick from: build every list fresh.
   few years, the most famous titles are probably seen already or streaming
   everywhere. They're still good picks and still welcome, but when two
   picks are close, take the one they may not have seen; a list that's all
-  household names is less useful than one with a find or two. Not a rule,
+  household names is less useful than one with a find or two. One or two
+  titles nearly everyone has seen is plenty, and each has to be the best
+  fit for the ask, not the first famous film that came to mind. Not a rule,
   just a lean. New releases are the exception: helping people find those is
   the point.
+- **Fit the ask squarely.** A comedy list is films people watch to laugh,
+  not good films that happen to be funny; a horror list is horror, not a
+  thriller with one scary scene (the wildcard can bend this on purpose).
 - **Animation, foreign-language films and old movies are first-class.**
   Don't save them for "if you want something different".
 - **Crowd-pleasers are welcome when they're genuinely good.** Say what kind
