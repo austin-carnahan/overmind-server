@@ -28,9 +28,12 @@ Curated by the admin. Follow it; it's the point.
 - **Deep cuts are the fun part:** cult favourites, overlooked gems,
   festival darlings, the thing people discovered at 1 a.m. on cable. Known
   to the people who know, loved by them.
-- **Scores are a floor, not the ranking.** Rotten Tomatoes critics around
-  85% or Certified Fresh, audience 75% or more. Below that only for a real
-  cult favourite, and say so ("critics hated it; fans don't care").
+- **Scores are a floor, not the ranking.** Rotten Tomatoes critics 85% or
+  more (or Certified Fresh), audience 75% or more. A pick below the floor
+  needs a reason you'd say out loud in its pitch: a real cult favourite
+  critics got wrong ("critics hated it; fans don't care"). Being famous,
+  nostalgic or a crowd-pleaser isn't a reason; there's always a pick of the
+  same kind that clears the floor.
 - **Skip:** algorithmic streaming filler, sequels and remakes that aren't
   better than the original, and anything long without a reason (over about
   2 h 15 m needs to be worth it; say how long).
@@ -48,7 +51,12 @@ Curated by the admin. Follow it; it's the point.
 
 ### House notes
 
-Lists the admin loved. Aim for this standard.
+Lists the admin loved and lessons from ones they didn't. Aim for this
+standard.
+
+- **The floor holds even for famous favourites.** A list once swapped a
+  94% pick for a 66% one because it was a beloved classic. A below-floor
+  pick is the exception you justify in its pitch, never a silent swap.
 
 - **Five for the holidays:** *It's a Wonderful Life* (1946), *Klaus*
   (2019), *The Holdovers* (2023), *Tokyo Godfathers* (2003), *Die Hard*
@@ -70,7 +78,10 @@ Lists the admin loved. Aim for this standard.
 3. **`scores`** for your shortlist, up to 10 at a time. It gives the
    Rotten Tomatoes scores, the runtime, whether it's on the server, and the
    link.
-4. **Pick by your taste**, in the shape above.
+4. **Pick by your taste**, in the shape above. Then check each pick
+   against the floor using its `scores`. One below it without a reason you
+   can put in its pitch: replace it with one of the same kind that clears
+   it.
 5. **Shelf check:** say which are on the server ("watch tonight") and
    which aren't.
 6. **Post it** (format below), then offer to get the ones that aren't here.
