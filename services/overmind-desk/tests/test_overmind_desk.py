@@ -900,9 +900,19 @@ class RecommendTest(FixBase):
         fresh, cult, show = r["titles"]
         self.assertEqual(fresh["link"], "https://www.rottentomatoes.com/m/fresh_one")      # not "[link]"
         self.assertEqual((fresh["rt_critics"], fresh["rt_label"]), (92, "Certified Fresh"))
+        self.assertEqual(fresh["floor"], "clears the floor")
+        self.assertIn("no Rotten Tomatoes score", cult["floor"])
+        from overmind_desk.recommend import floor
+        self.assertTrue(floor(66, "Fresh").startswith("BELOW THE FLOOR"))       # Home Alone
+        self.assertEqual(floor(79, "Certified Fresh"), "clears the floor")
         self.assertEqual(cult["link"], "https://www.imdb.com/title/tt0088888/")           # IMDb fallback
         self.assertIsNone(cult["rt_critics"])
         self.assertEqual(show["link"], "https://www.rottentomatoes.com/tv/new_show")
+
+    def test_scores_by_title(self):
+        ROUTES["/seerr/api/v1/search"] = (200, {"results": [{**CULT, "mediaType": "movie"}]})
+        r = self.call("scores", {"titles": [{"title": "Cult Gem", "year": 1985}]})
+        self.assertEqual(r["titles"][0]["link"], "https://www.imdb.com/title/tt0088888/")
 
     def test_more_like(self):
         r = self.call("more_like", {"title": "Fresh One", "tmdb_id": 1001, "media_type": "movie"})

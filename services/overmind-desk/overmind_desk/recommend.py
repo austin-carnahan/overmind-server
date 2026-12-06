@@ -18,6 +18,15 @@ POSTED_WEEKS = 26          # Fresh Friday doesn't repeat a title within this man
 NEW_DAYS = 14              # "new" = out on streaming or digital within this many days
 DEEP_CUT_AGE = 15          # years: a deep cut is at least this old...
 DEEP_CUT_VOTES = (100, 4000)   # ...and known, but not famous (TMDB vote count)
+RT_FLOOR = 85              # the recommendations skill's floor: critics 85% or Certified Fresh
+
+
+def floor(rt_critics, rt_label) -> str:
+    if rt_critics is None:
+        return "no Rotten Tomatoes score: judge by IMDb and reviews"
+    if rt_critics >= RT_FLOOR or rt_label == "Certified Fresh":
+        return "clears the floor"
+    return "BELOW THE FLOOR: only with a reason you state in its pitch (a cult favourite critics got wrong)"
 
 
 def _year(r: dict) -> str:
@@ -120,18 +129,33 @@ def score(c: Clients, tmdb_id: int, media_type: str) -> dict:
     return {"title": details.get("title") or details.get("name"), "year": _year(details),
             "type": "movie" if media_type == "movie" else "TV show", "tmdb_id": tmdb_id,
             "rt_critics": rt.get("criticsScore"), "rt_audience": rt.get("audienceScore"),
-            "rt_label": rt.get("criticsRating"), "imdb": imdb.get("criticsScore"),
+            "rt_label": rt.get("criticsRating"), "floor": floor(rt.get("criticsScore"), rt.get("criticsRating")),
+            "imdb": imdb.get("criticsScore"),
             "runtime_min": runtime, "here": STATUS.get((details.get("mediaInfo") or {}).get("status"), "not here"),
             "link": rt.get("url") or imdb_url or ""}
 
 
 def scores(c: Clients, items: list) -> dict:
-    wanted = [(int(i["tmdb_id"]), i.get("media_type") or "movie") for i in items[:10]
-              if isinstance(i, dict) and i.get("tmdb_id") and (i.get("media_type") or "movie") in ("movie", "tv")]
+    """Each item is {tmdb_id, media_type} or, for a title from a web list, {title, year}."""
+    wanted, missing = [], []
+    for i in [i for i in items[:10] if isinstance(i, dict)]:
+        kind = i.get("media_type") or None
+        if i.get("tmdb_id") and (kind or "movie") in ("movie", "tv"):
+            wanted.append((int(i["tmdb_id"]), kind or "movie"))
+        elif i.get("title"):
+            r = _resolve(c, str(i["title"])[:200], i.get("year"), kind, None)
+            if r:
+                wanted.append((int(r["id"]), r["mediaType"]))
+            else:
+                missing.append(str(i["title"])[:200])
     if not wanted:
-        return {"found": False, "note": "Give titles as {tmdb_id, media_type} from discover_titles or more_like."}
-    return {"found": True, "titles": _pmap(lambda w: score(c, *w), wanted),
-            "note": "Post each title with its link. No link: say so rather than inventing one."}
+        return {"found": False, "note": "Give titles as {tmdb_id, media_type}, or {title, year}.",
+                "not_found": missing}
+    out = {"found": True, "titles": _pmap(lambda w: score(c, *w), wanted),
+           "note": "Post each title with its link. No link: say so rather than inventing one."}
+    if missing:
+        out["not_found"] = missing
+    return out
 
 
 # ---------------------------------------------------------------------------

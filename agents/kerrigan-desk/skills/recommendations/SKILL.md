@@ -19,8 +19,14 @@ Curated by the admin. Follow it; it's the point.
 - **Mix it.** Five picks are five different kinds of good: different eras,
   tones, countries, live action and animation. Never five of the same.
 - **A shape that works:** a classic, a crowd-pleaser, a recent critics'
-  favourite, an animated or family pick, and a wildcard (a deep cut, or the
-  pick people argue about: *Die Hard* counts as a Christmas movie).
+  favourite, an animated or family pick, and a wildcard.
+- **The wildcard is what makes a list feel balanced.** It's slightly
+  subversive: the pick people argue about, the genre film hiding in the
+  theme, or the gloriously odd one. Never the safe, vanilla choice. For
+  Christmas: *Die Hard* (an action movie that counts), *Gremlins*
+  (Christmas horror-comedy), *Santa Claus Conquers the Martians* (camp so
+  bad it's great: a below-floor pick with its reason in the pitch). A
+  well-loved, middle-of-the-road favourite isn't a wildcard.
 - **Animation, foreign-language films and old movies are first-class.**
   Don't save them for "if you want something different".
 - **Crowd-pleasers are welcome when they're genuinely good.** Say what kind
@@ -54,9 +60,12 @@ Curated by the admin. Follow it; it's the point.
 Lists the admin loved and lessons from ones they didn't. Aim for this
 standard.
 
-- **The floor holds even for famous favourites.** A list once swapped a
-  94% pick for a 66% one because it was a beloved classic. A below-floor
-  pick is the exception you justify in its pitch, never a silent swap.
+- **The floor holds even for famous favourites.** A Christmas list once
+  put *Home Alone* (66%) in place of *Die Hard* (94%). Nothing wrong with
+  *Home Alone*, but it's vanilla and below the floor; *Elf*, *Gremlins* or
+  a dozen others would have been better. `scores` marks each title
+  "clears the floor" or "BELOW THE FLOOR"; a below-floor pick needs its
+  reason in the pitch, like the camp classic above.
 
 - **Five for the holidays:** *It's a Wonderful Life* (1946), *Klaus*
   (2019), *The Holdovers* (2023), *Tokyo Godfathers* (2003), *Die Hard*
@@ -66,18 +75,21 @@ standard.
 
 ## Building a list
 
-1. **Gather about 25 candidates.** `discover_titles` with the occasion or
-   theme as `keyword` ('christmas', 'heist', 'time travel') or a `genre`,
-   `sort: "rating"`, and `min_votes` around 500 so they're real films. For
-   "like X", `more_like`. Add a few from a trusted list (`web_search`, e.g.
-   "Letterboxd best Christmas movies") to catch what the tags miss.
+1. **Gather about 25 candidates from more than one place.** `discover_titles`
+   with the occasion or theme as `keyword` ('christmas', 'heist', 'time
+   travel') or a `genre`, `sort: "rating"`, and `min_votes` around 500 so
+   they're real films. For "like X", `more_like`. Always add a trusted list
+   too (`web_search`, e.g. "Letterboxd best Christmas movies"): TMDB's tags
+   miss many of the best picks, especially wildcards (*Die Hard*, *Elf* and
+   *Gremlins* aren't in its top Christmas results).
 2. **Use judgment on the tags.** TMDB calls a film set at Christmas a
    Christmas movie (*Lethal Weapon*, *Little Women*). Fine as a wildcard,
    not as the core. Drop shorts under about 70 minutes unless asked (the
    Grinch special is 25).
-3. **`scores`** for your shortlist, up to 10 at a time. It gives the
-   Rotten Tomatoes scores, the runtime, whether it's on the server, and the
-   link.
+3. **`scores` for a shortlist of 8-10**, not just your final five, so you
+   have alternatives (a title from a web list goes in as
+   `{"title": ..., "year": ...}`). It gives the Rotten Tomatoes scores, whether each
+   clears the floor, the runtime, whether it's on the server, and the link.
 4. **Pick by your taste**, in the shape above. Then check each pick
    against the floor using its `scores`. One below it without a reason you
    can put in its pitch: replace it with one of the same kind that clears
