@@ -788,7 +788,8 @@ class RequestTest(FixBase):
             {"id": 438631, "mediaType": "movie", "title": "Dune", "releaseDate": "2021-09-15", "mediaInfo": {"status": 3}},
             {"id": 2, "mediaType": "movie", "title": "Dune", "releaseDate": "1984-12-14"}]})
         r = self.call("request_title", {"title": "Dune"})
-        self.assertEqual(len(r["matches"]), 2)                                          # ask which
+        self.assertEqual([m["tmdb_id"] for m in r["matches"]], [438631, 2])             # ask which
+        self.assertIn("already requested", self.call("request_title", {"title": "Dune", "tmdb_id": 438631})["reason"])
         self.assertIn("already requested", self.call("request_title", {"title": "Dune", "year": 2021})["reason"])
         ROUTES["/seerr/api/v1/search"] = (200, {"results": [ARRIVAL]})
         r = self.call("request_title", {"title": "Arrival", "early_release": True})

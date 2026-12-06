@@ -375,10 +375,14 @@ def cancel_request(c: Clients, title: str, year: int | None, confirm: bool) -> d
     return out
 
 
-def _match(c: Clients, title: str, year: int | None, media_type: str | None) -> list:
-    """Seerr search results for the title: exact-title matches if there are any, else the close ones."""
+def _match(c: Clients, title: str, year: int | None, media_type: str | None, tmdb_id: int | None = None) -> list:
+    """Seerr search results for the title, most popular first: the one with tmdb_id if given, else
+    exact-title matches if there are any, else the close ones."""
     results = [r for r in c.seerr_search(title)[:10]
                if (not year or _year(r) == str(year)) and (not media_type or r["mediaType"] == media_type)]
+    results.sort(key=lambda r: -(r.get("popularity") or 0))
+    if tmdb_id:
+        return [r for r in results if r.get("id") == tmdb_id]
     want = title.strip().lower()
     exact = [r for r in results if (r.get("title") or r.get("name") or "").lower() == want]
     return exact or results
@@ -402,20 +406,21 @@ def _limit_left(q: dict, noun: str) -> str:
 
 
 def request_title(c: Clients, title: str, year: int | None, media_type: str | None, seasons: list | None,
-                  early_release: bool, confirm: bool, asked_by: str, now: float | None = None) -> dict:
+                  early_release: bool, confirm: bool, asked_by: str, tmdb_id: int | None = None,
+                  now: float | None = None) -> dict:
     """File a normal Seerr request under Kerrigan's own account (approved automatically; Radarr/Sonarr
     then search the usual way)."""
     if media_type not in (None, "movie", "tv"):
         return {"done": False, "reason": "media_type is 'movie' or 'tv'."}
-    found = _match(c, title, year, media_type)
+    found = _match(c, title, year, media_type, tmdb_id)
     if not found:
         return {"done": False, "reason": "Seerr found nothing by that name" + (f" from {year}" if year else "")
                                          + ". Check the spelling, or try without the year."}
     if len(found) > 1:
-        return {"done": False, "reason": "More than one title matches; ask which one and give the year (and "
-                                         "media_type if a movie and a show share the name).",
-                "matches": [f"{_seerr_label(r)}, {'movie' if r['mediaType'] == 'movie' else 'TV show'}"
-                            for r in found[:5]]}
+        return {"done": False, "reason": "More than one title matches. Ask which one they mean (the year, or "
+                                         "what it's about), then call again with its tmdb_id.",
+                "matches": [{"title": _seerr_label(r), "type": "movie" if r["mediaType"] == "movie" else "TV show",
+                             "tmdb_id": r["id"], "about": (r.get("overview") or "")[:120]} for r in found[:5]]}
     r = found[0]
     kind, label = r["mediaType"], _seerr_label(r)
     details = c.seerr_details(kind, r["id"])

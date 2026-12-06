@@ -192,18 +192,20 @@ def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=
     @mcp.tool
     def request_title(title: str, year: int | None = None, media_type: str | None = None,
                       seasons: list[int] | None = None, early_release: bool = False, confirm: bool = False,
-                      asked_by: str = "") -> dict:
+                      asked_by: str = "", tmdb_id: int | None = None) -> dict:
         """Request a movie or show in Seerr the normal way, under your own account (Kerrigan): approved
         automatically, then Radarr/Sonarr search and it downloads like any request. For a show, give the
         seasons they'll watch. early_release=true only for a movie that's in theaters and not yet out on
         digital or disc (camera copies first, a proper copy later). Refused if it's already requested or
         on the server, or if your weekly limit is used up. First call without confirm to see exactly what
         would be requested; confirm with the person; then call again with confirm=true. asked_by: the
-        person's Discord name (logged for the admin)."""
+        person's Discord name (logged for the admin). If several titles match, it lists them with a tmdb_id:
+        ask which, then pass that tmdb_id."""
         args = {"title": title, "year": year, "media_type": media_type, "seasons": seasons,
-                "early_release": early_release, "confirm": confirm, "asked_by": asked_by}
+                "early_release": early_release, "confirm": confirm, "asked_by": asked_by, "tmdb_id": tmdb_id}
         return run("request_title", args, lambda: fixes.request_title(
-            clients, title[:200], year, media_type, (seasons or [])[:50], early_release, confirm, asked_by[:200]))
+            clients, title[:200], year, media_type, (seasons or [])[:50], early_release, confirm, asked_by[:200],
+            tmdb_id))
 
     @mcp.tool
     def restart_service(service: str, confirm: bool = False) -> dict:
