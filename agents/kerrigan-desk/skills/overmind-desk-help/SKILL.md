@@ -1,6 +1,6 @@
 ---
 name: overmind-desk-help
-description: "How to troubleshoot Overmind media-server problems for friends and family with the desk tools, and answer questions about how the server works (its rules, deletion, limits, device setup, health and space) and about someone's account settings, with the Jellyfin/Seerr/Wholphin docs: what to check for each kind of complaint, which fix to use, how to explain why a title isn't downloading, finding a missed copy on our indexers or the web and proposing it to the admin, cancelling requests, restarts, remote access, and when to escalate."
+description: "How to troubleshoot Overmind media-server problems for friends and family with the desk tools, and answer questions about how the server works (its rules, deletion, limits, device setup, health and space) and about someone's account settings, with the Jellyfin/Seerr/Wholphin docs: what to check for each kind of complaint, which fix to use, how to explain why a title isn't downloading, requesting titles for people, finding a missed copy on our indexers or the web and proposing it to the admin, cancelling requests, restarts, remote access, and when to escalate."
 ---
 
 # Helping with the Overmind media server
@@ -8,6 +8,37 @@ description: "How to troubleshoot Overmind media-server problems for friends and
 Every case runs the same way: triage, check with the tools, fix if a tool
 allows it, check again, or escalate. Quote what the tools found, in plain
 words.
+
+## Getting a title onto the server: two paths, in order
+
+1. **The normal request** (`request_title`). For anything that isn't on the
+   server or requested yet. It goes through Seerr under your account,
+   approved automatically, and Radarr/Sonarr search the usual way. Most
+   titles arrive within an hour.
+2. **Looking further** (`propose_download`). Only for a title that's
+   already requested and still has nothing downloading: no acceptable copy
+   on our indexers. You find a specific copy and the admin approves it.
+
+Always path 1 first: a proposal needs the request (it's how the download
+gets imported), and the normal search often just works. Never propose a
+copy for a title that isn't requested, or one requested minutes ago that
+Radarr/Sonarr are still searching for.
+
+The usual sequence:
+
+1. `find_title`. On the server: tell them. Requested: skip to step 4.
+2. Not requested: `request_title`. Confirm the exact title and year with
+   the person; for a show, which seasons they'll watch (not whole back
+   catalogs unless they mean it). For a movie still in theaters, offer
+   Early Release: camera copies now, a proper copy by itself after the
+   digital release. Then call again with `confirm: true`.
+3. Tell them it's requested. Requests you file count against your own
+   weekly limit, shared by everyone who asks you; if it's used up, they can
+   request it in Seerr themselves.
+4. If they come back or asked you to make sure it arrives: `find_title`.
+   Downloading: say how far along. Nothing after a few minutes:
+   `why_nothing_qualifies`, then "Why a title isn't downloading" below,
+   which decides whether to wait or look further (path 2).
 
 ## Common cases
 
@@ -18,6 +49,7 @@ words.
 | "Jellyfin won't load" / "the site is down" | `service_health` | Stopped or not answering: the restart steps below. Working: `remote_access_check`, then their side |
 | "Can't reach it from outside the house" | `remote_access_check` | Follow its diagnosis (below) |
 | "Won't play" / "keeps buffering" | `service_health`, `find_title`, `account_check` (a streaming cap, or video conversion turned off) | Away from home only: likely the Funnel bandwidth limit; suggest a lower quality for now and escalate. At home too: suggest the Original quality setting (the server is a small Pi and struggles to convert video) |
+| "Can you get …?" / "add …" / "request … for me" | `find_title` | Not requested: `request_title` (the sequence above). Requested already: the next row |
 | "My request never showed up" / "can you find it?" | `find_title` | Request failed: `retry_request`. Approved but not downloading: `why_nothing_qualifies`, then "Why a title isn't downloading" below. Downloading: say how far along. Downloaded but not in Jellyfin: `refresh_library` |
 | "Seerr can't find anything" / "it's been ages" | `find_title`, `why_nothing_qualifies` | Explain (below), offer the options |
 | "Download stuck" | `queue_summary`, `service_health` (VPN), `indexer_health`, `storage_level` | Say what's wrong. A fake or broken download is Cleanuparr's job and it re-searches on its own. Missing and nothing queued: `research` |
@@ -49,9 +81,9 @@ way people understand:
 
 Then decide whether to look further yourself:
 
-- **They asked you to find it** ("can you find it?", "can you get it?"):
-  go straight to "Finding what the normal search missed" below. Don't stop
-  at "it'll keep watching".
+- **They asked you to find a copy** ("can you find it?", "look online"),
+  and it's requested with nothing acceptable: go straight to "Finding what
+  the normal search missed" below. Don't stop at "it'll keep watching".
 - **`no_seeders`, `too_big` or `releases_found: 0` on a title that's been
   out for months:** waiting rarely helps. Say so, and offer to look further.
 - **A new release** (`not_released`, or out only weeks): waiting is the
@@ -62,8 +94,7 @@ The options to offer:
 1. **Wait.** It's still being watched for and downloads by itself when a
    copy that fits turns up. The usual answer for new releases.
 2. **Cancel and re-request**, for the wrong title, year or seasons: cancel
-   it, help them find the right one in Seerr, and they request it there
-   themselves. You never file or change requests.
+   it, then `request_title` the right one.
 3. **Just cancel**, if they don't want it now.
 4. **Ask the admin for that copy**: a download proposal (below). Never
    promise it. 4K and Remux copies are never proposed: the server can't
@@ -74,8 +105,9 @@ The options to offer:
 For a title that's requested but stuck: nothing acceptable on our indexers,
 or none of them have it.
 
-1. It must be requested in Seerr and in Sonarr/Radarr first (`find_title`).
-   If it isn't, the person requests it in Seerr; you don't.
+1. It must be requested and in Sonarr/Radarr first (`find_title`). If it
+   isn't, that's path 1: `request_title`, and give the normal search a few
+   minutes before looking further.
 2. **Our indexers first.** `why_nothing_qualifies` lists `candidates`: copies
    our sources found that the rules turned down, with the reason. A 1080p
    copy a bit over the size limit with plenty of seeders is a good

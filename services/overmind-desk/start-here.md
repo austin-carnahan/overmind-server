@@ -77,7 +77,7 @@ First it sits in **Leaving Soon** on the Jellyfin home screen for **{{grace_days
 - **Problem? Say so here** instead of re-requesting.
 
 # 6. Kerrigan, the help bot 🤖
-Mention **@Kerrigan** here with what's wrong: "my request for *The Bear* never showed up", "*Dune* won't play", "no subtitles on *Shogun* E3". She can find where a request is stuck, search again, fetch subtitles, fix posters and info, and restart Jellyfin or Seerr. **Can't find something?** Request it, then ask her: she looks further, even on the web, and sends a copy to {{admin}} to approve. She also knows this post and the server's current settings, so ask her how anything works. Anything else she passes to {{admin}}. She can't create accounts or change settings.
+Mention **@Kerrigan** here with what's wrong: "my request for *The Bear* never showed up", "*Dune* won't play", "no subtitles on *Shogun* E3". She can find where a request is stuck, search again, fetch subtitles, fix posters and info, and restart Jellyfin or Seerr. **Want something?** Request it in Seerr, or ask her to request it for you. **Still nothing?** She looks further, even on the web, and sends a copy to {{admin}} to approve. She also knows this post and the server's current settings, so ask her how anything works. Anything else she passes to {{admin}}. She can't create accounts or change settings.
 
 # 📖 Glossary
 *You only use Jellyfin and Seerr; the rest runs behind the scenes.*

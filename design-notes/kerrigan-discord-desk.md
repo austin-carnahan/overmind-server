@@ -156,6 +156,7 @@ Common cases she should handle well:
 | Subtitle search | Start a Bazarr search for a movie or a show's episodes, only if Bazarr lists subtitles as missing. Once per title per 30 minutes |
 | Refresh one item's metadata | Refresh metadata and images for one Jellyfin item, at most once per item per 15 minutes. Rematching it to a different title is escalated |
 | Promote an Early Release movie | Move a monitored movie from Early Release (cam copies only) to Default, then search. Only once a digital or disc release date has passed, or when the person says a proper copy is out and the search results show one (a 1080p copy Default allows, under its size limit, with seeders). Once per movie per 30 minutes, shared with re-search. Never the other way ([below](#early-release-promotion)) |
+| Request a title | A normal Seerr request under her own Seerr account, "Kerrigan" (since 2026-12-06; [below](#requesting-a-title)). Confirmed with the person first; shows need named seasons; Early Release only for a movie in theaters and not out on digital or disc. Refused when already requested or on the server |
 | Propose a download | A specific copy our indexers turned down or that she found on the web, for a requested title; the admin approves on the server ([below](#download-proposals-what-the-pipeline-missed)). No 4K or Remux; one pending per title |
 | Retry a failed request | Re-send a Seerr request that failed to reach Sonarr/Radarr. Once per request per hour |
 | Cancel a request | Only when nothing from it is downloading or downloaded ([details](#cancelling-a-request)) |
@@ -187,13 +188,8 @@ Then she offers what's possible:
 1. **Wait.** It stays monitored, and the Arr grabs a suitable copy
    automatically when one appears. That's the usual answer for new releases.
 2. **Cancel and re-request.** For the wrong title, year or seasons. She
-   can't change a request; she cancels it ([below](#cancelling-a-request)),
-   helps find the right title in Seerr's search, and the person requests it
-   in Seerr themselves. She doesn't file requests, because she doesn't know
-   their Seerr account: a request she filed would be under hers. Then
-   Seerr's per-person limits and approvals wouldn't apply, the person
-   wouldn't get Seerr's "it's available" notice, and Maintainerr would see
-   the wrong requester.
+   can't change a request; she cancels it ([below](#cancelling-a-request))
+   and requests the right title ([below](#requesting-a-title)).
 3. **Just cancel it**, if they don't want it any more.
 4. **Ask for an exception.** "Grab the 3 GB copy anyway" or "get it in 4K"
    is escalated. She never grabs a rejected release or changes a profile:
@@ -218,6 +214,37 @@ TMDb has no date, or the movie missed the daily run.
   relabelled cams, which is why the profile exists, so the evidence is
   checked rather than taken on someone's word. A wrongly promoted movie can
   be moved back in Radarr.
+
+### Requesting a title
+
+Since 2026-12-06 she files normal requests with `request_title`. Until then
+she only cancelled, so that every request stayed under its requester's own
+account. The admin decided that who requested something doesn't matter on
+this server (everyone sees the whole library), so she files under her own
+Seerr account instead of asking for anyone's username.
+
+- **Her account.** A local Seerr user, "Kerrigan" (`kerrigan@desk.invalid`,
+  random password nobody keeps), made by `overmind-desk requests account
+  --apply`. The desk files with the API key and Seerr's `userId` field, so
+  the request is hers: her permissions and her limit apply. Approval comes
+  from the key's admin user, so it's approved at once.
+- **Limit.** 20 movies and 10 seasons per 7 days on her account, shared by
+  everyone who asks her: a brake on a runaway conversation, not a fairness
+  rule. People can always request in Seerr under their own limit.
+- **What's lost.** Seerr shows "Kerrigan" as the requester, so per-person
+  limits don't apply to what she files and Seerr's notices go to her
+  account. The retention rules don't use the requester. The desk logs who
+  asked in `/var/lib/overmind/desk/requests.jsonl` (`overmind-desk
+  requests`).
+- **Two paths, in order.** The normal request comes first. A download
+  proposal ([below](#download-proposals-what-the-pipeline-missed)) is only
+  for a title that's requested and still has no acceptable copy, because
+  the proposal needs Radarr/Sonarr to have the title to import it.
+- **Guards.** A dry run first, then `confirm: true` after she has confirmed
+  the title, year and seasons with the person. One exact match or she asks
+  which. Shows need named seasons, and seasons already requested or on the
+  server are left out. Early Release only for a movie that's in theaters
+  and not yet out on digital or disc. No 4K.
 
 ### Download proposals: what the pipeline missed
 
@@ -346,9 +373,10 @@ lower quality makes the Pi transcode, so it's a stopgap, not a fix.
   Removal belongs to Cleanuparr, the Arr apps and Maintainerr, so two things
   never decide when something is gone (the same reasoning as the
   [Cleanuparr ownership boundaries](../services/cleanuparr/README.md#ownership-boundaries)).
-- File, approve or deny Seerr requests, or download anything herself. A
-  copy the Arr rejected or never saw only downloads through a proposal the
-  admin approves on the server.
+- Approve or deny Seerr requests, file them under anyone else's name, or
+  download a specific copy herself. She files normal requests under her own
+  account; a copy the Arr rejected or never saw only downloads through a
+  proposal the admin approves on the server.
 - Change settings in any service, including quality profiles, size limits
   and request limits (the one exception is promoting a movie from Early
   Release to Default, [above](#early-release-promotion)), or anything about network, VPN, DNS or remote access.
@@ -373,7 +401,7 @@ published port. Keys were read from each service's config in memory only.
 | Sonarr 4.0.20 | `X-Api-Key` | `/ping`, `system/status`, `health`, `queue`, `qualityprofile`, `release`; `POST command` (`SeriesSearch`, `SeasonSearch`), `command/{id}`, `PUT series/editor` | Profile 6 "Default" |
 | Radarr 7.0.3 | `X-Api-Key` | the same as Sonarr, with `MoviesSearch`, `movie/{id}` and `PUT movie/editor` (search and editor used live) | Profiles 6 "Default", 8 "Early Release - Temporary" |
 | Prowlarr 3.1.0 | `X-Api-Key` | `/ping`, `system/status`, `health`, `indexer`, `indexerstatus` | 2 indexers |
-| Seerr 3.5.2 | `X-Api-Key` | `status`, `search`, `movie/{id}`, `tv/{id}`, `user`, `user/{id}/quota`, `settings/main` (only quotas, sign-in switches and default permissions leave the desk; it also holds the API key), `request`, `request/count`, `DELETE request/{id}` (used live; the media goes back to unrequested); spec has `POST request/{id}/retry` | Spec also has `DELETE media/{id}/file`, which deletes files: never called |
+| Seerr 3.5.2 | `X-Api-Key` | `status`, `search`, `movie/{id}`, `tv/{id}`, `user`, `user/{id}/quota`, `settings/main` (only quotas, sign-in switches and default permissions leave the desk; it also holds the API key), `request` (and `POST request` with `userId`, under her account), `POST user` and `user/{id}/settings/main` (her account, once), `request/count`, `DELETE request/{id}` (used live; the media goes back to unrequested); spec has `POST request/{id}/retry` | Spec also has `DELETE media/{id}/file`, which deletes files: never called |
 | Bazarr 1.6.2 | `X-API-KEY` | `system/status`, `badges`, `system/health`, `GET movies?radarrid[]=` and `episodes?seriesid[]=` (`missing_subtitles`), `PATCH movies?radarrid=&action=search-missing` and `PATCH series?seriesid=&action=search-missing` | The search runs before Bazarr answers |
 | Transmission | Basic auth + session ID | RPC `session-get`, `session-stats` through gluetun's port 9091 | Credentials from `services/transmission/.env` |
 | Maintainerr 3.33.0 | none (loopback only) | `rules`, `rules/constants` (for `server_guide` and the pinned post) | Property ids map to names through the constants |
@@ -558,8 +586,9 @@ refresh, plus explaining searches and cancelling requests. Left out:
   was added, without a mapping; requests, sessions and unlocking stay out.
 - **Long-term memory** and **unmentioned replies in threads**. Easy to add
   later if they turn out to be missed.
-- **Editing a request.** She cancels, and the person re-requests in Seerr,
-  so every request stays under its requester's own account.
+- **Editing a request.** She cancels and requests again. (Filing requests
+  was also left out until 2026-12-06, to keep requests under their
+  requester's account; see [Requesting a title](#requesting-a-title).)
 - **A container plus a host-side restart broker.** It would keep the
   key-holding code off the host and enforce the restart limits outside the
   MCP. Rejected for simplicity: one systemd service is less to build and

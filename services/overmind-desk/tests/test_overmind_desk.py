@@ -109,7 +109,11 @@ ROUTES = {
                                                        {"Name": "Shows", "Id": "a656b907000000000000000000000002"}]}),
     "/seerr/api/v1/user": (200, {"results": [
         {"id": 3, "displayName": "May", "email": "may@example.com", "jellyfinUsername": "may",
-         "jellyfinUserId": "aaaa1111bbbb2222cccc3333dddd4444", "permissions": 8352, "requestCount": 4}]}),
+         "jellyfinUserId": "aaaa1111bbbb2222cccc3333dddd4444", "permissions": 8352, "requestCount": 4},
+        {"id": 9, "displayName": "Kerrigan", "email": "kerrigan@desk.invalid", "username": "Kerrigan",
+         "permissions": 8352, "movieQuotaLimit": 20, "movieQuotaDays": 7, "tvQuotaLimit": 10, "tvQuotaDays": 7}]}),
+    "/seerr/api/v1/user/9/quota": (200, {"movie": {"days": 7, "limit": 20, "used": 2, "restricted": False},
+                                         "tv": {"days": 7, "limit": 10, "used": 0, "restricted": False}}),
     "/seerr/api/v1/user/3/quota": (200, {"movie": {"days": 7, "limit": 10, "used": 3, "restricted": False},
                                          "tv": {"days": 7, "limit": 5, "used": 5, "restricted": True}}),
     "/seerr/api/v1/settings/main": (200, {"apiKey": "0123456789abcdef0123456789abcdef",
@@ -258,7 +262,7 @@ class DeskTest(DeskBase):
             "storage_level", "remote_access_check", "cleanuparr_recent", "escalate",
             "refresh_library", "refresh_metadata", "research", "subtitle_search", "retry_request",
             "cancel_request", "restart_service", "promote_early_release", "propose_download",
-            "proposal_status", "server_guide", "account_check"]))
+            "proposal_status", "server_guide", "account_check", "request_title"]))
 
     def test_service_health(self):
         r = self.call("service_health")
@@ -729,6 +733,108 @@ class ProposalTest(FixBase):
         Proposals(self.tmp.name).decide(pid, "declined", reason="that upload looks fake")
         st = self.call("proposal_status", {"title": "dune"})["proposals"][0]
         self.assertEqual((st["status"], st["admin_said"]), ("declined by the admin", "that upload looks fake"))
+
+
+ARRIVAL = {"id": 329865, "mediaType": "movie", "title": "Arrival", "releaseDate": "2016-11-10"}
+BEAR = {"id": 136315, "mediaType": "tv", "name": "The Bear", "firstAirDate": "2022-06-23", "mediaInfo": {"status": 4}}
+
+
+class RequestTest(FixBase):
+    """request_title: files under Kerrigan's Seerr account after a dry run; refuses duplicates, wrong
+    seasons, misplaced Early Release and a used-up limit; logs who asked."""
+
+    def setUp(self):
+        super().setUp()
+        ROUTES["/seerr/api/v1/search"] = (200, {"results": [ARRIVAL, BEAR,
+                                                            {**ARRIVAL, "id": 1, "title": "Arrival II"}]})
+        ROUTES["/seerr/api/v1/movie/329865"] = (200, {"releases": {"results": [
+            {"iso_3166_1": "US", "release_dates": [{"type": 3, "release_date": "2016-11-11T00:00:00.000Z"},
+                                                   {"type": 4, "release_date": "2017-01-31T00:00:00.000Z"}]}]}})
+        ROUTES["/seerr/api/v1/tv/136315"] = (200, {
+            "seasons": [{"seasonNumber": n} for n in range(4)],
+            "mediaInfo": {"status": 4, "seasons": [{"seasonNumber": 1, "status": 5}]}})
+        ROUTES["/radarr/api/v3/qualityprofile"] = (200, [{"id": 6, "name": "Default"},
+                                                         {"id": 8, "name": "Early Release - Temporary"}])
+        WRITES[("POST", "/seerr/api/v1/request")] = (201, {"id": 501, "status": 2})
+
+    def requests(self):
+        return [w for w in self.writes("POST") if w[1] == "/seerr/api/v1/request"]
+
+    def test_movie_dry_run_then_request(self):
+        r = self.call("request_title", {"title": "arrival", "asked_by": "aunt-may"})
+        self.assertFalse(r["done"])
+        self.assertEqual(r["would_request"], {"title": "Arrival (2016)", "type": "movie", "profile": "Default"})
+        self.assertEqual(r["your_limit"], "18 of 20 movies left this week")
+        self.assertEqual(self.requests(), [])
+        r = self.call("request_title", {"title": "arrival", "confirm": True, "asked_by": "aunt-may"})
+        self.assertTrue(r["done"])
+        self.assertEqual(r["status"], "approved")
+        self.assertEqual(self.requests()[0][3], {"mediaType": "movie", "mediaId": 329865, "is4k": False, "userId": 9})
+        log = (Path(self.tmp.name) / "requests.jsonl").read_text()
+        self.assertIn("aunt-may", log)
+        self.assertIn("request 501 approved", log)
+
+    def test_show_needs_seasons_and_skips_ones_already_there(self):
+        self.assertIn("which seasons", self.call("request_title", {"title": "The Bear"})["reason"])
+        self.assertIn("no season 7", self.call("request_title", {"title": "The Bear", "seasons": [7]})["reason"])
+        self.assertIn("already", self.call("request_title", {"title": "The Bear", "seasons": [1]})["reason"])
+        r = self.call("request_title", {"title": "The Bear", "seasons": [1, 2, 3], "confirm": True})
+        self.assertTrue(r["done"])
+        self.assertEqual(r["requested"]["seasons"], [2, 3])
+        self.assertEqual(self.requests()[0][3]["seasons"], [2, 3])
+
+    def test_refusals(self):
+        ROUTES["/seerr/api/v1/search"] = (200, {"results": [
+            {"id": 438631, "mediaType": "movie", "title": "Dune", "releaseDate": "2021-09-15", "mediaInfo": {"status": 3}},
+            {"id": 2, "mediaType": "movie", "title": "Dune", "releaseDate": "1984-12-14"}]})
+        r = self.call("request_title", {"title": "Dune"})
+        self.assertEqual(len(r["matches"]), 2)                                          # ask which
+        self.assertIn("already requested", self.call("request_title", {"title": "Dune", "year": 2021})["reason"])
+        ROUTES["/seerr/api/v1/search"] = (200, {"results": [ARRIVAL]})
+        r = self.call("request_title", {"title": "Arrival", "early_release": True})
+        self.assertIn("already out on digital", r["reason"])                           # Early Release refused
+        ROUTES["/seerr/api/v1/user/9/quota"] = (200, {"movie": {"limit": 20, "used": 20, "restricted": True}})
+        self.assertIn("used up", self.call("request_title", {"title": "Arrival"})["reason"])
+        self.assertEqual(self.requests(), [])
+
+    def test_early_release_in_theaters(self):
+        ROUTES["/seerr/api/v1/search"] = (200, {"results": [ARRIVAL]})
+        ROUTES["/seerr/api/v1/movie/329865"] = (200, {"releases": {"results": [
+            {"iso_3166_1": "US", "release_dates": [{"type": 3, "release_date": "2016-11-11T00:00:00.000Z"},
+                                                   {"type": 4, "release_date": "2999-01-01T00:00:00.000Z"}]}]}})
+        r = self.call("request_title", {"title": "Arrival", "early_release": True, "confirm": True})
+        self.assertTrue(r["done"])
+        self.assertEqual(self.requests()[0][3]["profileId"], 8)
+
+    def test_seerr_refusal_is_reported(self):
+        WRITES[("POST", "/seerr/api/v1/request")] = (403, {"message": "Movie Quota exceeded."})
+        r = self.call("request_title", {"title": "Arrival", "confirm": True})
+        self.assertFalse(r["done"])
+        self.assertIn("Quota exceeded", r["reason"])
+
+    def test_account_setup(self):
+        from overmind_desk.desk_requests import ensure_account
+        from overmind_desk.services import Clients
+        c, said = Clients(make_cfg(self.base, self.tmp.name)), []
+        self.assertEqual(ensure_account(c, apply=True, out=said.append), 0)            # already set up
+        self.assertIn("is set up", said[-1])
+        self.assertEqual(self.writes("POST"), [])
+        users = ROUTES["/seerr/api/v1/user"][1]["results"]
+        ROUTES["/seerr/api/v1/user"] = (200, {"results": [u for u in users if u["id"] != 9]})
+        WRITES[("POST", "/seerr/api/v1/user")] = (201, {"id": 12})
+        self.assertEqual(ensure_account(c, apply=False, out=said.append), 0)
+        self.assertEqual(self.writes("POST"), [])                                      # dry run writes nothing
+        self.assertEqual(ensure_account(c, apply=True, out=said.append), 0)
+        create, limit = self.writes("POST")
+        self.assertEqual(create[3]["email"], "kerrigan@desk.invalid")
+        self.assertEqual(limit[1], "/seerr/api/v1/user/12/settings/main")
+        self.assertEqual(limit[3]["movieQuotaLimit"], 20)
+
+    def test_no_desk_account(self):
+        users = ROUTES["/seerr/api/v1/user"][1]["results"]
+        ROUTES["/seerr/api/v1/user"] = (200, {"results": [u for u in users if u["id"] != 9]})
+        r = self.call("request_title", {"title": "Arrival"})
+        self.assertTrue(r["escalate"])
 
 
 class GuideTest(DeskBase):

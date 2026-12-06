@@ -4,8 +4,9 @@ can quote a result instead of claiming one.
 
 Refusals are ordinary results ({"done": False, "reason": ...}) for the agent
 to explain; "escalate": True means the design says to pass it on. The two
-that interrupt people or undo something, restart_service and cancel_request,
-are two-step: without confirm=True they only say what they would do.
+that interrupt people, undo something or file something, restart_service,
+cancel_request and request_title, are two-step: without confirm=True they
+only say what they would do.
 
 Nothing here deletes files, removes downloads, grabs a release or changes a
 setting. Limits come from the design note's "What she can do"."""
@@ -13,9 +14,10 @@ import calendar
 import time
 
 from . import svc
+from .desk_requests import RequestLog, desk_user
 from .http import ServiceError
 from .restarts import RestartLog
-from .services import Clients
+from .services import REQUEST_STATUS, Clients
 from .tools import NOT_IN_ARR, _allowed_qualities, _queue_entry, _reason, _year, arr_series_for, arr_target, categorize
 
 # The same profile names as services/radarr/promote-early-release.sh.
@@ -373,6 +375,137 @@ def cancel_request(c: Clients, title: str, year: int | None, confirm: bool) -> d
     return out
 
 
+def _match(c: Clients, title: str, year: int | None, media_type: str | None) -> list:
+    """Seerr search results for the title: exact-title matches if there are any, else the close ones."""
+    results = [r for r in c.seerr_search(title)[:10]
+               if (not year or _year(r) == str(year)) and (not media_type or r["mediaType"] == media_type)]
+    want = title.strip().lower()
+    exact = [r for r in results if (r.get("title") or r.get("name") or "").lower() == want]
+    return exact or results
+
+
+def _released_kinds(details: dict, today: str) -> set:
+    """Which kinds of release have happened anywhere: theatrical, digital, disc (TMDB types 2-5)."""
+    kinds = {2: "theatrical", 3: "theatrical", 4: "digital", 5: "disc"}
+    out = set()
+    for country in (details.get("releases") or {}).get("results") or []:
+        for d in country.get("release_dates") or []:
+            if d.get("type") in kinds and (d.get("release_date") or "9999")[:10] <= today:
+                out.add(kinds[d["type"]])
+    return out
+
+
+def _limit_left(q: dict, noun: str) -> str:
+    if not q or not q.get("limit"):
+        return "no limit"
+    return f"{max(q['limit'] - q.get('used', 0), 0)} of {q['limit']} {noun} left this week"
+
+
+def request_title(c: Clients, title: str, year: int | None, media_type: str | None, seasons: list | None,
+                  early_release: bool, confirm: bool, asked_by: str, now: float | None = None) -> dict:
+    """File a normal Seerr request under Kerrigan's own account (approved automatically; Radarr/Sonarr
+    then search the usual way)."""
+    if media_type not in (None, "movie", "tv"):
+        return {"done": False, "reason": "media_type is 'movie' or 'tv'."}
+    found = _match(c, title, year, media_type)
+    if not found:
+        return {"done": False, "reason": "Seerr found nothing by that name" + (f" from {year}" if year else "")
+                                         + ". Check the spelling, or try without the year."}
+    if len(found) > 1:
+        return {"done": False, "reason": "More than one title matches; ask which one and give the year (and "
+                                         "media_type if a movie and a show share the name).",
+                "matches": [f"{_seerr_label(r)}, {'movie' if r['mediaType'] == 'movie' else 'TV show'}"
+                            for r in found[:5]]}
+    r = found[0]
+    kind, label = r["mediaType"], _seerr_label(r)
+    details = c.seerr_details(kind, r["id"])
+    media = details.get("mediaInfo") or {}
+    status = media.get("status")
+    if status == 6:
+        return {"done": False, "title": label, "reason": "The admin has blocked this title in Seerr; escalate if "
+                                                         "they really want it."}
+    body = {"mediaType": kind, "mediaId": r["id"], "is4k": False}
+    out = {"title": label, "type": "movie" if kind == "movie" else "TV show"}
+    if kind == "movie":
+        if seasons:
+            return {"done": False, "title": label, "reason": "That's a movie; seasons are only for shows."}
+        if status in (2, 3):
+            return {"done": False, "title": label, "reason": "It's already requested. find_title says how it's going."}
+        if status in (4, 5):
+            return {"done": False, "title": label, "reason": "It's already on the server."}
+        profile = "Default"
+        if early_release:
+            today = time.strftime("%Y-%m-%d", time.gmtime(now or time.time()))
+            released = _released_kinds(details, today)
+            if released & {"digital", "disc"}:
+                return {"done": False, "title": label,
+                        "reason": "It's already out on digital or disc, so Early Release isn't for it: request it "
+                                  "without early_release and a proper copy comes the usual way."}
+            if "theatrical" not in released:
+                return {"done": False, "title": label,
+                        "reason": "It isn't in theaters yet, so there are no early copies to get. Request it without "
+                                  "early_release; it downloads by itself once a proper copy is out."}
+            early = next((p for p in c.quality_profiles("radarr") if p.get("name") == EARLY_PROFILE), None)
+            if not early:
+                return {"done": False, "title": label, "escalate": True,
+                        "reason": "The Early Release profile is missing in Radarr; escalate it."}
+            body["profileId"], profile = early["id"], "Early Release"
+        out["profile"] = profile
+    else:
+        if early_release:
+            return {"done": False, "title": label, "reason": "Early Release is only for movies."}
+        if not seasons:
+            return {"done": False, "title": label,
+                    "reason": "For a show, ask which seasons they'll watch and give them (seasons: [1, 2])."}
+        exists = {s.get("seasonNumber") for s in details.get("seasons") or []}
+        asked = sorted({int(n) for n in seasons})
+        unknown = [n for n in asked if n not in exists]
+        if unknown:
+            return {"done": False, "title": label, "reason": f"It has no season {', '.join(map(str, unknown))}.",
+                    "seasons": sorted(n for n in exists if n)}
+        taken = {s.get("seasonNumber") for s in media.get("seasons") or [] if (s.get("status") or 1) >= 2}
+        new = [n for n in asked if n not in taken]
+        if not new:
+            return {"done": False, "title": label,
+                    "reason": "Those seasons are already requested or on the server. find_title says how it's going."}
+        body["seasons"] = new
+        out["seasons"] = new
+        if len(new) < len(asked):
+            out["already_requested_or_on_server"] = [n for n in asked if n in taken]
+    me = desk_user(c)
+    if me is None:
+        return {"done": False, "escalate": True,
+                "reason": "Your Seerr account isn't set up yet (the admin runs `overmind-desk requests account "
+                          "--apply`). Escalate, and tell them to request it in Seerr meanwhile."}
+    quota = c.seerr_quota(me["id"]).get("movie" if kind == "movie" else "tv") or {}
+    noun = "movies" if kind == "movie" else "seasons"
+    if quota.get("restricted"):
+        return {"done": False, "title": label,
+                "reason": f"Your weekly request limit ({quota.get('limit')} {noun}) is used up. They can request it "
+                          "in Seerr themselves, under their own limit."}
+    if not confirm:
+        return {"done": False, "would_request": out, "your_limit": _limit_left(quota, noun),
+                "what_it_does": "Files a request in Seerr under your account (Kerrigan), approved automatically. "
+                                "Radarr or Sonarr then search right away and it downloads the usual way.",
+                "next": "Confirm the exact title and year (and the seasons) with the person, then call again with "
+                        "confirm=true."}
+    body["userId"] = me["id"]
+    code, res = c.seerr_post("/request", body)
+    res = res if isinstance(res, dict) else {}
+    log = RequestLog(c.cfg.state_dir)
+    entry = dict(title=label, kind=kind, seasons=out.get("seasons"), profile=out.get("profile"),
+                 asked_by=asked_by[:200])
+    if code != 201:
+        why = str(res.get("message") or f"HTTP {code}")[:300]
+        log.add(**entry, result=f"refused: {why}")
+        return {"done": False, "title": label, "reason": f"Seerr turned the request down: {why}"}
+    log.add(**entry, result=f"request {res.get('id')} {REQUEST_STATUS.get(res.get('status'), res.get('status'))}")
+    return {"done": True, "requested": out, "status": REQUEST_STATUS.get(res.get("status"), "filed"),
+            "next": "Tell them it's requested and Radarr/Sonarr are searching. find_title in a few minutes shows "
+                    "whether it's downloading. If nothing is after that, why_nothing_qualifies explains why, and "
+                    "the skill's \"look further\" steps take over."}
+
+
 # ---------------------------------------------------------------------------
 # Restarts
 
@@ -443,11 +576,12 @@ def propose_download(c: Clients, props, title: str, source: str, release_title: 
                                          "or 'web' (a magnet or .torrent link you found)."}
     target = arr_target(c, title, year)
     if not target:
-        return {"done": False, "reason": "It has to be requested in Seerr first (and approved), so Sonarr or Radarr "
-                                         "can import what's downloaded. " + NOT_IN_ARR}
+        return {"done": False, "reason": "It has to be requested first (request_title), so Sonarr or Radarr can "
+                                         "import what's downloaded. " + NOT_IN_ARR}
     name, item, _ = target
     if not item.get("monitored"):
-        return {"done": False, "reason": "It isn't being watched for (not monitored); it needs a new request in Seerr."}
+        return {"done": False, "reason": "It isn't being watched for (not monitored); it needs a new request "
+                                         "(request_title)."}
     if not release_title.strip():
         return {"done": False, "reason": "Give the release's exact name (as the indexer or the page shows it)."}
     if TOO_BIG.search(release_title):

@@ -75,6 +75,15 @@ class Clients:
         return {"media_server_login": bool(m.get("mediaServerLogin")), "new_login": bool(m.get("newPlexLogin")),
                 "default_permissions": int(m.get("defaultPermissions") or 0)}
 
+    def seerr_post(self, path: str, body: dict) -> tuple:
+        """(HTTP status, body) without raising on 4xx: Seerr explains refusals (limit reached, already
+        requested) in the body's message."""
+        status, data, _ = request(f"{self.cfg.seerr.url}/api/v1{path}", method="POST", body=body,
+                                  headers={"X-Api-Key": self.cfg.seerr.key}, timeout=max(self.t, 30))
+        if status >= 500 or status == 0:
+            raise ServiceError(f"HTTP {status}")
+        return status, data
+
     def seerr_details(self, media_type: str, tmdb_id: int) -> dict:
         """Movie or show details; unlike search results, its mediaInfo includes the requests."""
         assert media_type in ("movie", "tv")

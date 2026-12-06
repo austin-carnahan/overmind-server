@@ -257,8 +257,8 @@ def arr_series_for(series: list, r: dict):
                  or (mi.get("tvdbId") and x.get("tvdbId") == mi.get("tvdbId"))), None)
 
 
-NOT_IN_ARR = ("It isn't in Sonarr or Radarr yet, so nothing has been searched. "
-              "It may not be requested, or the request may still need approval.")
+NOT_IN_ARR = ("It isn't in Sonarr or Radarr yet, so nothing has been searched. It may not be requested "
+              "(request_title can request it), or a request filed moments ago hasn't reached them yet.")
 
 
 def why_nothing_qualifies(c: Clients, title: str, season: int | None = None, limiter=None) -> dict:

@@ -52,6 +52,7 @@ a reason); `"escalate": true` means the design says to pass it on.
 | `proposal_status` | Whether a title's proposal is waiting, approved or declined (with the reason) | — |
 | `subtitle_search` | Bazarr search-missing for a movie or a whole show; skipped if nothing is missing; reports what's still missing | Once per title per 30 min |
 | `retry_request` | Seerr retry of a *failed* request; reports its new state | Once per request per hour |
+| `request_title` | Two-step. A normal Seerr request under Kerrigan's own Seerr account (Seerr's `userId`), approved at once; Radarr/Sonarr search as usual. One exact match or it asks which; shows need named seasons (ones already requested or on the server are dropped); Early Release only for a movie in theaters and not yet on digital or disc. Her account's limit (20 movies, 10 seasons a week) applies. Logs who asked to `requests.jsonl` | — |
 | `cancel_request` | Two-step (preview, then `confirm=true`). Refused while downloading or with any file on the server. Unmonitors in the Arr, then deletes the Seerr request(s); never touches files | — |
 | `restart_service` | Two-step. Jellyfin, Seerr, Sonarr, Radarr, Prowlarr or Bazarr, only when broken (container not running/unhealthy, or its functional check fails); waits for it to work again | 1/service/hour, 2/day, a second failure the same day is escalated; history in `restarts.jsonl` survives restarts of the desk |
 
@@ -119,6 +120,10 @@ It prints which names it filled, never the values. If `/healthz` reports
 missing settings, edit `/etc/overmind-desk/env` and
 `sudo systemctl restart overmind-desk`.
 
+Then, once, make Kerrigan's Seerr account for `request_title`:
+`overmind-desk requests account` (what it would do), then
+`overmind-desk requests account --apply`.
+
 Code-only changes: `git pull`, then `sudo systemctl restart overmind-desk`.
 Re-run the installer after changing `requirements.txt`, the unit, the sudoers
 file or the CLI.
@@ -132,12 +137,15 @@ overmind-desk proposals [--all]        # download proposals waiting for you
 overmind-desk approve <id> [--force]   # grab it through Sonarr/Radarr (sudo password)
 overmind-desk decline <id> [reason]    # Kerrigan can pass the reason on
 overmind-desk guide [--print|--apply]  # pinned post: what would change / show it / update it now
+overmind-desk requests [--days N]      # what Kerrigan requested, and who asked
+overmind-desk requests account [--apply]  # make her Seerr account / set its limit (once, at install)
 journalctl -t overmind-desk            # every tool call: name, arguments, outcome, time
 ```
 
 ## Verify
 
 - `curl -s http://127.0.0.1:8003/healthz` → `{"ok": true}`.
+- `overmind-desk requests account` → "Seerr user Kerrigan (id N) is set up".
 - `overmind-desk guide` → "the pinned post is up to date";
   `systemctl list-timers overmind-desk-guide.timer` shows the next run.
 - `sudo -l -U overmind-desk` lists eight `status` and six `restart` commands;
@@ -163,6 +171,7 @@ sudo rm -f /etc/systemd/system/overmind-desk.service /etc/systemd/system/overmin
 sudo rm -rf /opt/overmind-desk
 ```
 
-Keep `/etc/overmind-desk` (keys) and `/var/lib/overmind/desk` (escalations, restart history)
-unless starting over. Nothing else depends on this service. If the agent is
+Keep `/etc/overmind-desk` (keys) and `/var/lib/overmind/desk` (escalations, restart history,
+requests) unless starting over. Kerrigan's Seerr user can stay (her requests are ordinary
+requests); delete it in Seerr's Users page if wanted. Nothing else depends on this service. If the agent is
 wired up, remove `mcp.servers.desk` from OpenClaw too.

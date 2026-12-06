@@ -44,6 +44,8 @@ class Config:
     operator_id: str = ""
     admin_name: str = ""
     venmo: str = ""
+    # Kerrigan's own Seerr account (desk_requests.py makes it): request_title files under it.
+    seerr_user: str = "kerrigan@desk.invalid"
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -76,6 +78,7 @@ class Config:
             operator_id=_env("OPERATOR_ID"),
             admin_name=_env("ADMIN_NAME"),
             venmo=_env("VENMO"),
+            seerr_user=_env("SEERR_USER", "kerrigan@desk.invalid"),
         )
         missing = [f"{n.upper()}_KEY" for n in ("jellyfin", "seerr", "sonarr", "radarr", "prowlarr", "bazarr", "cleanuparr")
                    if not cfg[n].key]

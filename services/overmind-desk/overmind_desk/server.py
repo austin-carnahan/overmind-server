@@ -35,8 +35,9 @@ subtitles, Cleanuparr for clearing bad downloads, Maintainerr for clearing watch
 with these tools before answering; for questions about how the server works, use server_guide, and
 for one person's account settings, account_check. Never claim something is fixed unless a tool
 confirmed it. When a problem needs the admin, use escalate. A result with "done": false is a refusal
-or a question to put to the person; "escalate": true means pass it on. restart_service and
-cancel_request only describe what they would do until called again with confirm=true."""
+or a question to put to the person; "escalate": true means pass it on. restart_service,
+cancel_request and request_title only describe what they would do until called again with
+confirm=true."""
 
 
 def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=None, svc_state=None,
@@ -184,9 +185,25 @@ def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=
         """Cancel a request: deletes it in Seerr and stops Sonarr/Radarr looking for it, touching no files.
         Refused if any of it is downloading or already on the server. First call without confirm to see
         exactly what would be cancelled; confirm the title and year with the person; then call again with
-        confirm=true. The person can request it again in Seerr themselves."""
+        confirm=true. It can be requested again later (request_title, or in Seerr)."""
         return run("cancel_request", {"title": title, "year": year, "confirm": confirm},
                    lambda: fixes.cancel_request(clients, title[:200], year, confirm))
+
+    @mcp.tool
+    def request_title(title: str, year: int | None = None, media_type: str | None = None,
+                      seasons: list[int] | None = None, early_release: bool = False, confirm: bool = False,
+                      asked_by: str = "") -> dict:
+        """Request a movie or show in Seerr the normal way, under your own account (Kerrigan): approved
+        automatically, then Radarr/Sonarr search and it downloads like any request. For a show, give the
+        seasons they'll watch. early_release=true only for a movie that's in theaters and not yet out on
+        digital or disc (camera copies first, a proper copy later). Refused if it's already requested or
+        on the server, or if your weekly limit is used up. First call without confirm to see exactly what
+        would be requested; confirm with the person; then call again with confirm=true. asked_by: the
+        person's Discord name (logged for the admin)."""
+        args = {"title": title, "year": year, "media_type": media_type, "seasons": seasons,
+                "early_release": early_release, "confirm": confirm, "asked_by": asked_by}
+        return run("request_title", args, lambda: fixes.request_title(
+            clients, title[:200], year, media_type, (seasons or [])[:50], early_release, confirm, asked_by[:200]))
 
     @mcp.tool
     def restart_service(service: str, confirm: bool = False) -> dict:
@@ -204,7 +221,7 @@ def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=
                          season: int | None = None, link: str = "", page_url: str = "", size_gb: float | None = None,
                          seeders: int | None = None, quality: str = "", notes: str = "", asked_by: str = "") -> dict:
         """Ask the admin to approve downloading a specific copy the normal search missed or turned down.
-        The title must already be requested in Seerr (so Sonarr/Radarr can import it). source='indexer': a
+        The title must already be requested (request_title or Seerr), so Sonarr/Radarr can import it. source='indexer': a
         copy from why_nothing_qualifies' candidates (release_title exactly as listed). source='web': link is
         a magnet link or an https link to the .torrent file you found, with page_url, and the size, seeders and quality the page shows. For a show,
         give the season. why_missed: why the normal search didn't get it. notes: anything the admin should

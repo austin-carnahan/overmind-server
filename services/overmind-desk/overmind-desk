@@ -7,6 +7,8 @@
 #   overmind-desk approve <id> [--force]   grab it through Sonarr/Radarr (asks for your sudo password)
 #   overmind-desk decline <id> [reason]    turn it down; Kerrigan can tell them the reason
 #   overmind-desk guide [--apply|--print]  the pinned start-here post: what would change, update it, or show it
+#   overmind-desk requests [--days N]      what Kerrigan requested in Seerr, and who asked (default: last 7 days)
+#   overmind-desk requests account [--apply]  make Kerrigan's Seerr account and set its weekly limit
 set -euo pipefail
 
 cd /opt/overmind/services/overmind-desk
@@ -26,5 +28,13 @@ case ${1:-} in
         exec sudo -u overmind-desk bash -c 'set -a; . /etc/overmind-desk/env; set +a
             cd /opt/overmind/services/overmind-desk
             exec /opt/overmind-desk/venv/bin/python -m overmind_desk.guide "$@"' overmind-desk "$@" ;;
-    *) sed -n '4,9p' "$0"; exit 2 ;;
+    requests)
+        shift
+        if [ "${1:-}" = account ]; then
+            exec sudo -u overmind-desk bash -c 'set -a; . /etc/overmind-desk/env; set +a
+                cd /opt/overmind/services/overmind-desk
+                exec /opt/overmind-desk/venv/bin/python -m overmind_desk.desk_requests "$@"' overmind-desk "$@"
+        fi
+        exec /opt/overmind-desk/venv/bin/python -m overmind_desk.desk_requests "$@" ;;
+    *) sed -n '4,11p' "$0"; exit 2 ;;
 esac
