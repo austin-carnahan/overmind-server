@@ -11,7 +11,9 @@ from pathlib import Path
 
 from .services import Clients
 
-STATUS = {2: "requested", 3: "requested", 4: "partly on the server", 5: "on the server"}
+# on_server: one unmistakable word per state. (A "here" field reading
+# "not here" was misread as on the server in testing.)
+STATUS = {2: "requested, not yet", 3: "requested, not yet", 4: "partly", 5: "yes"}
 SORTS = {"rating": "vote_average.desc", "popular": "popularity.desc", "new": "primary_release_date.desc"}
 TV_SORTS = {"rating": "vote_average.desc", "popular": "popularity.desc", "new": "first_air_date.desc"}
 POSTED_WEEKS = 26          # Fresh Friday doesn't repeat a title within this many weeks
@@ -43,7 +45,7 @@ def _item(r: dict, kind: str | None = None) -> dict:
             "type": "movie" if kind == "movie" else "TV show", "media_type": kind, "tmdb_id": r.get("id"),
             "tmdb_rating": r.get("voteAverage"), "votes": r.get("voteCount"),
             "about": (r.get("overview") or "")[:180],
-            "here": STATUS.get((r.get("mediaInfo") or {}).get("status"), "not here")}
+            "on_server": STATUS.get((r.get("mediaInfo") or {}).get("status"), "no")}
 
 
 def _pmap(fn, items, workers=8):
@@ -135,7 +137,7 @@ def score(c: Clients, tmdb_id: int, media_type: str) -> dict:
             "rt_critics": rt.get("criticsScore"), "rt_audience": rt.get("audienceScore"),
             "rt_label": rt.get("criticsRating"), "reception": reception(rt.get("criticsScore"), rt.get("audienceScore"), rt.get("criticsRating")),
             "imdb": imdb.get("criticsScore"),
-            "runtime_min": runtime, "here": STATUS.get((details.get("mediaInfo") or {}).get("status"), "not here"),
+            "runtime_min": runtime, "on_server": STATUS.get((details.get("mediaInfo") or {}).get("status"), "no"),
             "link": rt.get("url") or imdb_url or ""}
 
 

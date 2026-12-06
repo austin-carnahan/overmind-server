@@ -889,7 +889,7 @@ class RecommendTest(FixBase):
     def test_discover(self):
         r = self.call("discover_titles", {"keyword": "christmas"})
         self.assertEqual([t["title"] for t in r["titles"]][:2], ["Fresh One", "Stale"])
-        self.assertEqual(r["titles"][2]["here"], "on the server")
+        self.assertEqual(r["titles"][2]["on_server"], "yes")
         self.assertIn("keywords=207317", next(u for u in Fake.calls if "/discover/movies" in u))
         self.assertIn("genres", self.call("discover_titles", {"genre": "Westerns"}))
 
