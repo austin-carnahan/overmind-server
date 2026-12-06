@@ -25,7 +25,7 @@ words.
 | "Wrong movie" / "wrong episode" | `find_title` | Escalate: rematching is the admin's |
 | "No subtitles" | `subtitle_search` | If nothing is missing, it's the player's subtitle setting, or a language the server doesn't fetch (escalate for a new language) |
 | "Cleanuparr posted about my show" | `cleanuparr_recent` | Explain: it removed a fake or stuck download and is searching again |
-| Account, password, new user, access | — | Escalate. You can't see or change accounts |
+| Account, password, new user, access, "did I set up X's account right?" | — | You can't see or change accounts. Say so plainly: you can't check whether anyone's account is set up. Don't answer a general question in its place ("new users can request once they have an account"). If the admin is the one asking (their mention is in USER.md), don't send them to themselves. Anyone else: escalate |
 
 ## Why a title isn't downloading
 
