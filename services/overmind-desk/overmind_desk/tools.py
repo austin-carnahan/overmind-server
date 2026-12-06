@@ -97,15 +97,16 @@ def _queue_entry(item: dict, kind: str) -> dict:
             "_movie_id": item.get("movieId"), "_series_id": item.get("seriesId")}
 
 
-def queue_summary(c: Clients) -> dict:
+def queue_summary(c: Clients, keep_ids: bool = False) -> dict:
     items, errors = [], []
     for name, kind in (("radarr", "movie"), ("sonarr", "tv")):
         try:
             items += [_queue_entry(i, kind) for i in c.queue(name)]
         except ServiceError as exc:
             errors.append(f"{name.capitalize()} {exc}")
-    for i in items:
-        i.pop("_movie_id"), i.pop("_series_id")
+    if not keep_ids:
+        for i in items:
+            i.pop("_movie_id"), i.pop("_series_id")
     return {"downloads": items, "count": len(items), "errors": errors}
 
 
@@ -119,7 +120,7 @@ def server_snapshot(c: Clients, storage_paths, now: dt.datetime | None = None) -
     cutoff = (now - dt.timedelta(days=NEW_DAYS)).strftime("%Y-%m-%dT%H:%M:%S")
     out, errors = {}, []
 
-    downloading = queue_summary(c)
+    downloading = queue_summary(c, keep_ids=True)
     out["downloading"] = [{k: d[k] for k in ("what", "state", "progress_percent", "time_left")}
                           for d in downloading["downloads"]]
     errors += downloading["errors"]
@@ -139,20 +140,21 @@ def server_snapshot(c: Clients, storage_paths, now: dt.datetime | None = None) -
     except ServiceError as exc:
         errors.append(f"Jellyfin {exc}")
 
-    busy = {d["what"].split(" S")[0] for d in downloading["downloads"]}
+    busy_movies = {d["_movie_id"] for d in downloading["downloads"] if d["_movie_id"]}
+    busy_series = {d["_series_id"] for d in downloading["downloads"] if d["_series_id"]}
     waiting = []
     try:
         for m in c.radarr_movies():
-            what = f"{m.get('title')} ({m.get('year')})"
-            if m.get("monitored") and not m.get("hasFile") and m.get("isAvailable", True) and what not in busy:
-                waiting.append((m.get("added") or "", what))
+            if (m.get("monitored") and not m.get("hasFile") and m.get("isAvailable", True)
+                    and m.get("id") not in busy_movies):
+                waiting.append((m.get("added") or "", f"{m.get('title')} ({m.get('year')})"))
     except ServiceError as exc:
         errors.append(f"Radarr {exc}")
     try:
         for sr in c.sonarr_series():
             st = sr.get("statistics") or {}
             have, want = st.get("episodeFileCount") or 0, st.get("episodeCount") or 0
-            if sr.get("monitored") and want > have and sr.get("title") not in busy:
+            if sr.get("monitored") and want > have and sr.get("id") not in busy_series:
                 waiting.append((sr.get("added") or "", f"{sr.get('title')}: {want - have} episodes missing"))
     except ServiceError as exc:
         errors.append(f"Sonarr {exc}")

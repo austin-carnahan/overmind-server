@@ -315,7 +315,11 @@ class DeskTest(DeskBase):
         ROUTES["/jellyfin/Items/Counts"] = (200, {"MovieCount": 120, "SeriesCount": 30, "EpisodeCount": 900})
         ROUTES["/radarr/api/v3/movie"] = (200, saved["/radarr/api/v3/movie"][1] + [
             {"id": 11, "title": "Heat", "year": 1995, "tmdbId": 949, "monitored": True, "hasFile": False,
-             "isAvailable": True, "added": "2026-12-01T00:00:00Z"}])
+             "isAvailable": True, "added": "2026-12-01T00:00:00Z"},
+            {"id": 13, "title": "The Shop Around the Corner", "year": 1940, "monitored": True, "hasFile": False}])
+        ROUTES["/radarr/api/v3/queue"] = (200, {"records": saved["/radarr/api/v3/queue"][1]["records"] + [
+            {"movieId": 13, "movie": {"title": "The Shop Around the Corner", "year": 1940}, "size": 10,
+             "sizeleft": 5, "trackedDownloadState": "downloading"}]})
         try:
             r = self.call("server_snapshot")
         finally:
@@ -326,6 +330,7 @@ class DeskTest(DeskBase):
         waiting = r["requested_waiting_for_a_copy"]["newest"]
         self.assertIn("Heat (1995)", waiting)
         self.assertNotIn("Dune (2021)", waiting)                                    # it's in the queue
+        self.assertNotIn("The Shop Around the Corner (1940)", waiting)              # matched by id, not name
         self.assertIn("Twin Peaks: 22 episodes missing", waiting)
         self.assertEqual(r["library"], {"movies": 120, "shows": 30, "episodes": 900})
         self.assertIn("level", r["space"])
