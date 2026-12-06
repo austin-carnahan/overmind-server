@@ -301,7 +301,11 @@ def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=
         def fn():
             if limits.once_per("fresh_picks", 1800):
                 return {"done": False, "reason": "fresh_picks ran less than 30 minutes ago; use those results."}
-            return recommend.fresh_picks(clients)
+            try:
+                return recommend.fresh_picks(clients)
+            except Exception:
+                limits.forget("fresh_picks")
+                raise
         return run("fresh_picks", {}, fn)
 
     @mcp.tool

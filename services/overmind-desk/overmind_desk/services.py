@@ -86,7 +86,9 @@ class Clients:
 
     # TMDB through Seerr, for recommendations (recommend.py): no key of its own.
     def seerr_get(self, path: str, **params) -> dict | list:
-        q = urllib.parse.urlencode({k: v for k, v in params.items() if v not in (None, "")})
+        # Seerr rejects '+' for spaces: percent-encode everything.
+        q = urllib.parse.urlencode({k: v for k, v in params.items() if v not in (None, "")},
+                                   quote_via=urllib.parse.quote, safe="")
         return self._seerr(path + (f"?{q}" if q else "")) or {}
 
     def seerr_ratings(self, media_type: str, tmdb_id: int) -> dict:

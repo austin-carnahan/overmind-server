@@ -884,6 +884,7 @@ class RecommendTest(FixBase):
                                             "externalIds": {"imdbId": "tt3000001"}}),
             "/seerr/api/v1/tv/3001/ratings": (200, {"criticsScore": 90, "url": "https://www.rottentomatoes.com/tv/new_show"}),
         })
+        self.saved_tv = ROUTES["/seerr/api/v1/discover/tv"]
 
     def test_discover(self):
         r = self.call("discover_titles", {"keyword": "christmas"})
@@ -923,6 +924,14 @@ class RecommendTest(FixBase):
     def test_fresh_picks_limit(self):
         self.call("fresh_picks")
         self.assertIn("30 minutes", self.call("fresh_picks")["reason"])
+        self.assertTrue(any("query=cult%20film" in u for u in Fake.calls))           # no '+': Seerr rejects it
+
+    def test_failed_fresh_picks_can_retry(self):
+        ROUTES["/seerr/api/v1/discover/tv"] = (400, {"message": "bad"})
+        with self.assertRaises(ToolError):
+            self.call("fresh_picks")
+        ROUTES["/seerr/api/v1/discover/tv"] = self.saved_tv
+        self.assertIn("new", self.call("fresh_picks"))
 
 
 class GuideTest(DeskBase):

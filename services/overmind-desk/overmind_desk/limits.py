@@ -31,3 +31,8 @@ class Limits:
                 return seconds - (now - last)
             self._last[key] = now
             return 0.0
+
+    def forget(self, key: str):
+        """Undo a once_per that led nowhere (the call failed), so a retry isn't refused."""
+        with self._lock:
+            self._last.pop(key, None)
