@@ -389,8 +389,10 @@ only), not in this repository:
 
 Buckminster's GIMP skills are in [`agents/buckminster/skills/`](../../agents/buckminster/skills/).
 Claude Code loads `gimp`, `interior-scene-editing`, `cerebrate-gimp`, `reference-research`,
-`design-python` and `sweethome3d` through symlinks in `.claude/skills/` (since 2026-11-13), so there's
-still one copy. `gimp-worker` isn't linked: it describes Buckminster's remote node. Claude Code
+`design-python` and `sweethome3d` through user-wide symlinks in `~/.claude/skills/` (and `~/.agents/skills/` for
+Codex), made by the [substrate](https://github.com/austin-carnahan/substrate) repo's `install` since 2026-12-07,
+so they work in any project and there's still one copy. (From 2026-11-13 to 2026-12-07 the links were in this
+repo's `.claude/skills/`.) `gimp-worker` isn't linked: it describes Buckminster's remote node. Claude Code
 doesn't use Buckminster's artifact-upload token (`design-python`'s `overmind-artifact put`): GIMP runs
 on the same Mac, so it loads computed results from local files. The MCP servers above work from any project; the Cerebrate one still needs the SSH tunnel. OpenClaw
 agents don't read `~/.claude.json`, so where Claude Code registers them doesn't affect Buckminster. Rollback to
