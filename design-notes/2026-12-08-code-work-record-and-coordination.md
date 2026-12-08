@@ -1,7 +1,7 @@
 # Code work: record, coordination and workers
 
 **PARTIAL.** Decided 2026-12-08. The GitHub dashboard, its Agent field and the
-`austin-claude` App are live. Ceremonies run from Overmind aren't built yet.
+`austin-bots` App are live. Ceremonies run from Overmind aren't built yet.
 
 ## Decision
 
@@ -21,7 +21,7 @@ durable intent and results stay outside Paperclip.
 | --- | --- | --- |
 | Work record | GitHub issues and PRs, one repo per project | GitHub |
 | Developer coordination | Austin's Dashboard (a GitHub Project) and its Agent field (Ready, Needs answer), issues and PRs | GitHub |
-| Main worker | Claude Code on the work Claude seat: a daily scheduled run picks up issues whose Agent field is Ready, works them in parallel worktrees, and opens PRs as `austin-claude[bot]` | Austin's Mac (awake at the scheduled time) |
+| Main worker | Claude Code on the work Claude seat: a daily scheduled run picks up issues whose Agent field is Ready, works them in parallel worktrees, and opens PRs as `austin-bots[bot]` | Austin's Mac (awake at the scheduled time) |
 | Reviewer | Copilot code review or another review agent (to be chosen) | GitHub |
 | Ceremonies and org-level coordination | An OpenClaw/Hermes agent and/or Paperclip routines: standup, refinement prompts, sprint review and retro notes | Overmind, always on |
 
