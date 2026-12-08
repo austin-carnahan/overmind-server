@@ -97,6 +97,10 @@ true.
 - [Product thesis and architectural principles](Overmind — Product Thesis and Architectural Principles.md) —
   broader project vision; the current documents above are the maintained,
   load-bearing version of what it describes.
+- [Code work: record, coordination and workers](2026-12-08-code-work-record-and-coordination.md) — GitHub
+  issues and PRs are the record for code work; Paperclip and Overmind's agents
+  coordinate (standups, ceremonies); Claude Code on the work seat is the main
+  worker. PARTIAL.
 - [Agent orchestration & human review: open-source landscape](overmind_agent_orchestration_research.md) —
   research concluding Paperclip already implements most of the originally
   proposed custom review-inbox design; recommends piloting Paperclip on one

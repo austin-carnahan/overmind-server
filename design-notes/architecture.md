@@ -42,7 +42,8 @@ for host integration. Exact methods and versions are selected per service after
 inspection. No custom scheduler, dataset registry, or universal ingestion engine
 is required by this design.
 
-Paperclip coordinates bounded project work. Runners require scoped execution,
+Paperclip coordinates bounded project work; for code work, GitHub issues and
+PRs are the record ([decision](2026-12-08-code-work-record-and-coordination.md)). Runners require scoped execution,
 credentials, resource/cost limits, and human review. Ordinary project work and
 host recovery must work without orchestration. Worktrees are execution copies,
 not security boundaries or another content category.

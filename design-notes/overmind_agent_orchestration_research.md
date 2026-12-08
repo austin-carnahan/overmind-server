@@ -1,5 +1,10 @@
 # Overmind Agent Orchestration & Human Review: Open-Source Landscape
 
+**PROPOSED; narrowed 2026-12-08.** For code work, GitHub issues and PRs are the
+record and Paperclip coordinates; see [code work: record and coordination](2026-12-08-code-work-record-and-coordination.md).
+Where this note calls Paperclip the canonical system of record, read that as
+non-code work and execution state.
+
 ## Executive Summary
 
 Overmind’s proposed “chief of staff → planning → independent review → implementation/research → review → human attention inbox” workflow is no longer a capability that obviously requires a custom application.
@@ -566,7 +571,8 @@ schedules
 budgets
 ```
 
-This is the canonical agent-work system of record.
+This is the canonical agent-work system of record. (Narrowed 2026-12-08: for
+code work the record is GitHub issues and PRs; see [the decision](2026-12-08-code-work-record-and-coordination.md).)
 
 ### Layer 3 — Agent runtimes
 

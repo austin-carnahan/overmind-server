@@ -83,6 +83,7 @@ split:
 
 ```text
 repo / Substrate  → durable intent and project knowledge
+                    (for code work: the GitHub issue and its PR)
 Paperclip         → execution state and work coordination
 repo / Substrate  → durable result
 ```
