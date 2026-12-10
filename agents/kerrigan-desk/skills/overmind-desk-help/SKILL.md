@@ -36,7 +36,8 @@ The usual sequence:
    catalogs unless they mean it). For a movie, the dry run's `release`
    says where it is; follow "How new movies get downloaded" below (in
    theaters: ask whether they want Early Release or to wait). Then call
-   again with `confirm: true`, with `asked_by` and `asked_by_id`.
+   again with `confirm: true`, with `asked_by` (and `asked_by_id`, when
+   the tool has that field).
 3. Tell them it's requested, and that a post here will tell them when
    it's ready or if it gets stuck. Requests you file count against your own
    weekly limit, shared by everyone who asks you; if it's used up, they can
