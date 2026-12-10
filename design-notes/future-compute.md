@@ -2,6 +2,10 @@
 
 **Status:** DEFERRED — see [status legend](README.md#status-legend); not a second deployed host.
 
+The first additional host is an Intel NUC, which also carries the first
+external GPU module: see [NUC host and GPU module](nuc-host-and-gpu-module.md).
+Research on shared GPU compute is in [WiCi research](wici-research.md).
+
 Additional instances use the Overmind host pattern; create inventory when real
 hardware exists. Preserve the same content and access contracts when migrating
 inference, transcoding, emulation, or other heavy work.

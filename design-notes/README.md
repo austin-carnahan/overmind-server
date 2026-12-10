@@ -23,6 +23,13 @@ not restate what the label already means.
 - [Networking](networking.md)
 - [Security boundaries](security-model.md)
 - [Future compute roles](future-compute.md)
+- [NUC host and GPU module](nuc-host-and-gpu-module.md) — the NUC takes
+  over the Pi's always-on services and hosts OGM-2, a two-GPU external
+  module (Thunderbolt first, native PCIe later); migration decisions, power,
+  enclosure, storage and milestones. PROPOSED.
+- [WiCi research](wici-research.md) — what WiCi's wireless GPU appliance
+  does, which parts are public (InferSSD), and how to test SSD-streamed MoE
+  inference on the 2080 Tis. PROPOSED.
 - [Repository first-pass changes](2026-09-09-repository-first-pass.md)
 - [ROM & emulator design brief](overmind_rom_emulator_design_brief.md) —
   adopted architecture for the ROM pipeline and Fire TV client (ROMarr, Igir,
