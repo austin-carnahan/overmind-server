@@ -85,39 +85,179 @@ sources still transcode on the CPU.
 ## The GPU module (OGM-2)
 
 A desktop appliance next to the rack, not inside it. It holds two full-size
-GPUs of different models, each on its own removable sled, with one standard
-ATX PSU and a removable tray for the connection electronics.
+GPUs bridged with NVLink and one standard ATX PSU. Its connection design lets
+several kinds of host attach without rebuilding the module.
+
+### What the parts do
+
+- **TH3P4G3 (EXP GDC):** a Thunderbolt-to-PCIe bridge (Intel JHL7440). It
+  turns the host's Thunderbolt 3 or USB4 port back into a PCIe slot that is
+  physically x16 but electrically Gen3 x4. Its 24-pin ATX input powers the
+  board and the slot's 75 W, and switches the PSU on when the host connects.
+  The GPU's own 8-pin plugs go straight to the PSU.
+- **PEX8749 kit:** a Broadcom (PLX) Gen3 PCIe switch on an x16 card, with four
+  SlimSAS 8i ports, two baseplates and four cables. It fans one link from the
+  host out to two GPUs. Each baseplate takes two cables for x16. The seller
+  says it works with an x4 link from the host (the dock); not verified.
+- **Baseplate:** a standalone, separately powered x16 slot fed by cables.
+  Its power socket's pinout is unverified.
+
+### Connector types
+
+| Connector | Standard | Lanes per cable | Found on | Role here |
+| --- | --- | --- | --- | --- |
+| SlimSAS | SFF-8654 (4i, 8i) | 4 or 8 | The PEX8749 kit; ROMED4ID-2T and other Gen3/Gen4 server boards | The module's internal standard |
+| MCIO | SFF-TA-1016 (4i, 8i) | 4 or 8 | Newer EPYC (9004-series) and some AM5 server boards | Adapter cables to SlimSAS for now; matters once cards are Gen5 |
+| OCuLink | SFF-8611 | Usually 4 | Mini PCs, handhelds, some eGPU docks | Optional alternative to Thunderbolt |
+| Thunderbolt 3 / USB4 | — | x4 tunnel | The NUC, laptops, AM5 boards with USB4 | Through the TH3P4G3 |
+| Ribbon riser | — | 16 | Inside a host case | Not a module interface |
+
+SlimSAS and MCIO standardize the connector, not the PCIe signal layout.
+Vendors wire the reference clock and reset lines differently, so one kit's
+cables and baseplates aren't guaranteed to work with another host's ports.
+Test each pairing before relying on it.
 
 ### Connection modes
 
-The mechanical design must not lock in Thunderbolt, a switch or one
-motherboard. The connection tray is swappable.
+```
+A. Thunderbolt, one GPU (Phase 1)
+   NUC ─TB3─► TH3P4G3 ─► GPU
 
-| Mode | Path | Limit |
-| --- | --- | --- |
-| Thunderbolt | NUC TB3 → TH3P4G3 → GPU | Gen3 x4-class tunnel at best, shared by everything behind it |
-| Switched | Host link → PEX8749 → two GPUs | Gen3; GPUs share the upstream link; enumeration on the NUC unproven |
-| Native cabled | Host SlimSAS/MCIO → powered baseplate → GPU | Needs a host with those ports; x8 per GPU is the common case |
-| Direct | Host x16 slot → riser → GPU | Short, qualified risers only |
-| Network | GPU host → LAN → clients | Software (APIs, RPC), not PCIe over a cable |
+B. Thunderbolt + switch (Phase 2)
+   NUC ─TB3─► TH3P4G3 ─x4─► PEX8749 ═2×SlimSAS═► baseplate A ─► GPU A
+                                    ╚2×SlimSAS═► baseplate B ─► GPU B
+   PSU: 24-pin ─► dock (on/off) · baseplate power ─► A, B · 8-pin ─► each GPU
+
+C. Switch in a host's x16 slot
+   Host x16 slot ─adapter card═2×SlimSAS═► PEX8749 ═► baseplates A, B ─► GPUs
+
+D. Native SlimSAS (e.g. ROMED4ID-2T)
+   Host SlimSAS 8i ports ═1 or 2 cables═► baseplate ─► GPU   (one host link per GPU)
+
+E. Native MCIO
+   Host MCIO ports ═MCIO-to-SlimSAS cables═► baseplate ─► GPU
+
+F. Direct riser (inside a host only)
+   Host x16 slot ─ribbon riser─► GPU
+
+   NVLink bridge: GPU A ◄═══► GPU B   (any mode, both cards on one host)
+```
 
 Phases:
 
-1. **One GPU:** NUC → TH3P4G3 → one 2080 Ti, bench-mounted. The dock's own
-   case only takes 265 mm cards, too short for ours. The dock supplies slot
-   power; the GPU's own power plugs come from the PSU.
-2. **Two GPUs:** NUC → TH3P4G3 → PEX8749 → SlimSAS → two powered baseplates.
-   Buy the switch only after Phase 1 passes. One GPU working does not prove
-   two will. Firmware resource allocation (MMIO/BAR), Thunderbolt
-   authorization and switch enumeration are the unknowns.
-3. **Native:** the module connects to the later compute host by native cabled
-   PCIe, bypassing the dock and the switch.
+1. **One GPU:** mode A with one 2080 Ti, bench-mounted. The dock's own case
+   only takes 265 mm cards, too short for ours.
+2. **Two GPUs:** mode B. Buy the switch only after Phase 1 passes. One GPU
+   working does not prove two will. Firmware resource allocation (MMIO/BAR),
+   Thunderbolt authorization and switch enumeration are the unknowns.
+3. **Native:** modes C, D or E with the later compute host.
 
 Things to check before Phase 1: how many PCIe lanes the NUC8i3BEH actually
 wires to its Thunderbolt controller; the dock's required power inputs; how
 the PSU switches on together with the dock (PS_ON). Never use SATA-to-PCIe
 adapters or splitters, and never assume an unfamiliar baseplate socket uses
 standard PCIe pinout.
+
+### Bandwidth: what Gen3 costs
+
+Each 2080 Ti is a Gen3 x16 card, so Gen3 itself isn't what holds it back. A
+Gen4 or Gen5 host gives these cards nothing extra. Lane count and sharing are
+what matter.
+
+| Mode | Host ↔ GPU, per direction (theory) | Expected in practice | Shared by both GPUs? | Share of the card's maximum |
+| --- | --- | --- | --- | --- |
+| A Thunderbolt | Gen3 x4: 3.9 GB/s | ~2.5–3 GB/s (tunnel overhead) | — | ~20% |
+| B Thunderbolt + switch | Gen3 x4: 3.9 GB/s | ~2.5–3 GB/s in total | Yes | 10–20% each |
+| C Switch in an x16 slot | Gen3 x16: 15.8 GB/s | ~12–13 GB/s | Yes | 50–100% |
+| D/E Native, one cable per GPU | Gen3 x8: 7.9 GB/s | ~6.5 GB/s | No | ~50% |
+| D/E Native, two cables per GPU | Gen3 x16: 15.8 GB/s | ~12–13 GB/s | No | 100% |
+| OCuLink x4 | Gen3 x4 (card's limit): 3.9 GB/s | ~3.5 GB/s | — | ~25% |
+| NVLink, GPU ↔ GPU | — | ~48 GB/s each way (measured by Puget Systems) | Pair only | — |
+
+The "in practice" figures are expectations to measure, not results.
+
+Where the link matters:
+
+| Workload | Sensitive to the host link? | Why |
+| --- | --- | --- |
+| Inference, model fits on one card | Barely | The link is used when loading: 11 GB takes ~4 s over Thunderbolt, ~1 s at x16, and the disk is usually slower than either |
+| Model split across both cards by layers | A little | Only small activations cross per token |
+| Model split across both cards by tensor parallelism | Very, between the GPUs | NVLink carries it. Without NVLink in modes A and B it goes through host memory over the shared Thunderbolt link |
+| SSD-streamed MoE (InferSSD) | Very, host to GPU | Experts stream every token. Mode A caps near 3 GB/s, about what a Gen3 NVMe delivers; C, D and F give roughly four times that |
+| Training, data parallel | Moderately | Gradient sync each step (NVLink if bridged); data loading is modest |
+| Games and rendering | Moderately | eGPU losses of 10–30% are commonly reported; not a goal here |
+
+With future Gen4 or Gen5 cards, the Gen3 switch and Thunderbolt become real
+limits. The native paths keep up: SlimSAS to Gen4, MCIO to Gen5.
+
+### Connection strategy: one fixed core, several ways in
+
+The module supports several connection types from one configuration and
+chooses them by the problem each solves, rather than supporting everything.
+
+- **Fixed core:** two baseplates, each fed by two SlimSAS 8i inputs (x16), at
+  the 4-slot pitch the NVLink bridge needs, plus the PSU and fans. Every GPU
+  sees the same input whatever the host.
+- **Direct path:** each baseplate's cables run to the host, one host link per
+  GPU at full bandwidth. Covers SlimSAS hosts (cables straight in), MCIO
+  hosts (MCIO-to-SlimSAS cables) and any host with a spare x16 slot (a
+  host-side x16-to-2×SlimSAS 8i adapter card, which replaces ribbon risers).
+- **Shared path:** the baseplate cables go to the PEX8749 instead, and the
+  switch takes a single link from the host. Its seat is the TH3P4G3
+  (Thunderbolt/USB4), an OCuLink-to-x16 slot board (OCuLink hosts), or two
+  cables from a host's x16 adapter card (mode C). The switch tray stays
+  installed.
+- **Changing path:** move four short internal cables between the switch and
+  the rear pass-through, with the power off. Sleds, cards and PSU don't
+  change.
+- **Split:** GPU A on the switch (the NUC over Thunderbolt) and GPU B direct to
+  another host also works. NVLink needs both cards on one host, so splitting
+  gives up the bridge.
+- **Rear panel:** labelled, strain-relieved pass-throughs for SlimSAS cables
+  (GPU A ×2, GPU B ×2, switch uplink ×2), the dock's Thunderbolt port, and an
+  optional OCuLink port. Prefer one continuous cable from host to baseplate
+  over panel couplers. Each extra connector pair costs signal margin:
+  tolerable at Gen3, risky at Gen4, out at Gen5. Keep cables short (well
+  under 1 m, shorter at Gen4).
+
+| Connection | Problem it solves | When |
+| --- | --- | --- |
+| Thunderbolt 3 / USB4 | The NUC now; laptops; machines with no slots | Phases 1–2 |
+| SlimSAS direct | Full, independent links to the later EPYC host | Long-term primary |
+| x16 slot + adapter card | Any desktop host; replaces risers | When a slot host exists |
+| MCIO | Newer servers; Gen5 cards later | Adapter cables only until Gen5 cards |
+| OCuLink | Mini PCs with OCuLink: more bandwidth than Thunderbolt, no tunnel | Optional switch seat |
+| Ribbon riser | Only inside a host case | Not a module interface |
+
+### NVLink
+
+The two 2080 Tis get an NVLink bridge.
+
+- **What it gives:** 2080 Tis support 2-way NVLink. A bridged pair talks
+  directly at about 48 GB/s each way (Puget Systems' measurement), several
+  times x16 PCIe, and it enables peer-to-peer access between the cards.
+- **Where it helps:** most when one model is sharded across both cards
+  (tensor-parallel inference, e.g. vLLM with tensor parallel size 2, for
+  models up to ~20 GB). Little for data-parallel training (Puget measured
+  3–6%). Nothing for independent jobs on each card.
+- **In this module** it matters most in modes A and B, where it keeps
+  GPU-to-GPU traffic off the shared Thunderbolt link. NVLink works whatever
+  the PCIe path, as long as both cards are on the same host. That's
+  expected over Thunderbolt but untested.
+- **Bridge:** GeForce RTX NVLink bridges are rigid and come in 3-slot and
+  4-slot widths. They're no longer current products, so buy used. The Quadro
+  RTX HB 2-slot bridge is reported to work with 2080 Tis but isn't officially
+  supported.
+- **Spacing:** the Strix is about 2.7 slots thick, so a 3-slot bridge would
+  leave ~6 mm for the second card's fans. **Use a 4-slot bridge:** 81.28 mm
+  card-to-card pitch, leaving an air gap of ~26 mm.
+- **Alignment:** both cards face the same way at exactly that pitch, with
+  their NVLink edges level. The Strix is a custom board and the Zotac AMP may
+  differ. Before buying a bridge, check on both cards where the NVLink
+  connector sits (distance from the bracket, height above the slot edge) and
+  whether a cap or shroud covers it.
+- **Verify:** `nvidia-smi nvlink -s`, `nvidia-smi topo -m`, CUDA's
+  `p2pBandwidthLatencyTest`, NCCL `all_reduce_perf`.
 
 ### Power
 
@@ -140,16 +280,22 @@ needs measured wall power and a look at which circuit it's on first.
 The look is finished lab equipment, not an open mining frame. Netstor's
 NA255A expansion chassis is the engineering reference: rigid inner frame, far-end
 card supports, dedicated fans with failure alarms, external PCIe connector.
-The proposed layout puts the two cards back to back on a central spine, each
-cooler facing a removable mesh side panel, with the PSU in its own airflow
-compartment.
+NVLink fixes the layout. The two cards stand side by side, facing the same
+way at the 4-slot pitch, with the bridge across their top edges. Their
+baseplates mount to one rigid rail with holes at the standard 20.32 mm slot
+pitch, so other cards (thicker, blower-style, not bridged) can sit at
+whatever spacing they need. Far-end card supports stay adjustable per card.
+The PSU sits in its own airflow compartment below or behind the cards.
 
-The target envelope is about 205–215 W × 300–350 H × 420–460 D mm. It is
-unmeasured. Two open-air cards back to back, with fan clearance on both sides
-and room to bend the power cables, is tight at that width. Measure the cards
-and widen the case rather than starve the coolers. At ~940 W and a 15 °C
-air temperature rise, the bulk airflow needed is about 110 CFM. Fan ratings
-must exceed that once mesh and filters restrict the flow.
+The target envelope is about 205–215 W × 300–350 H × 420–460 D mm, and it is
+unmeasured. Side by side at that pitch, the pair is roughly 140 mm across.
+Card height plus baseplate plus room to bend the power cables takes very
+roughly 200 mm of height. One card breathes from the side mesh, the other
+through the ~26 mm gap. Workstations run 2080 Ti pairs this way, but it needs
+forced airflow through the gap: verify under simultaneous load. Measure the
+cards and widen the case rather than starve the coolers. At ~940 W and a
+15 °C air temperature rise, the bulk airflow needed is about 110 CFM. Fan
+ratings must exceed that once mesh and filters restrict the flow.
 
 Order of work: bench electronics, measure the real parts, CAD, prototype the
 sleds, thermal and noise tests, then the permanent panels. Donor cases (ASUS
@@ -233,7 +379,7 @@ cooling needs it.
 | 3 | Inference endpoint | Authenticated, Tailscale-only endpoint registered with Cerebrate and used by an agent |
 | 4 | Storage | HDDs tested, mergerfs pool as `/mnt/library`, backups running, one restore drill done |
 | 5 | SSD-streamed MoE | Same model and settings on stock llama.cpp and InferSSD; time to first token, prefill and decode recorded |
-| 6 | Two GPUs | Both enumerate behind the switch; concurrent jobs stable; bandwidth and P2P measured |
+| 6 | Two GPUs | Both enumerate behind the switch; NVLink active; concurrent jobs stable; link and NVLink bandwidth measured |
 | 7 | Enclosure | CAD, sleds, airflow, cable clearance; thermal, load and noise tests pass |
 | 8 | Compute host | Native cabled links validated; NUC keeps the services |
 
@@ -248,3 +394,5 @@ For every test, record software versions, model hashes and settings.
 5. Inner rack dimensions, HDD power and the SATA adapter.
 6. Does InferSSD build and run correctly for Turing (compute capability 7.5)?
 7. Which circuit does the rack share, and what does it already carry?
+8. Do the Strix's and the Zotac's NVLink connectors line up for one rigid 4-slot bridge?
+9. Do the kit's baseplates and cables work when plugged straight into a host's SlimSAS ports (modes D, E)?

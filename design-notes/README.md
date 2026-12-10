@@ -25,8 +25,9 @@ not restate what the label already means.
 - [Future compute roles](future-compute.md)
 - [NUC host and GPU module](nuc-host-and-gpu-module.md) — the NUC takes
   over the Pi's always-on services and hosts OGM-2, a two-GPU external
-  module (Thunderbolt first, native PCIe later); migration decisions, power,
-  enclosure, storage and milestones. PROPOSED.
+  module with NVLink (Thunderbolt first, native PCIe later); connection modes
+  and connectors, bandwidth, migration decisions, power, enclosure, storage
+  and milestones. PROPOSED.
 - [WiCi research](wici-research.md) — what WiCi's wireless GPU appliance
   does, which parts are public (InferSSD), and how to test SSD-streamed MoE
   inference on the 2080 Tis. PROPOSED.
