@@ -90,7 +90,7 @@ class Run:
         self.now = now if now is not None else time.time()
         self.redact = Redactor([c.cfg.jellyfin_public_url, c.cfg.seerr_public_url])
         self.searches = 0
-        self._details, self._discord = {}, {}
+        self._details = {}
         self._movies = self._series = None
         self._queues = {}
         self._profiles = None
@@ -133,14 +133,7 @@ class Run:
             if str(entry.get("asked_by_id") or "").isdigit():
                 return f"<@{entry['asked_by_id']}> "
             return f"{entry['asked_by']}: " if entry.get("asked_by") else ""
-        uid = by.get("id")
-        if uid is not None and uid not in self._discord:
-            try:
-                self._discord[uid] = self.c.seerr_discord_id(uid)
-            except ServiceError:
-                self._discord[uid] = ""
-        if self._discord.get(uid):
-            return f"<@{self._discord[uid]}> "
+        # made in Seerr: Seerr doesn't know anyone's Discord account, so the post names them
         name = by.get("displayName") or by.get("jellyfinUsername") or by.get("username")
         return f"{name}: " if name else ""
 

@@ -103,9 +103,8 @@ request and posts nothing, except that requests from the last 3 days keep
 their stuck checks.
 
 Mentions: Kerrigan's requests use `asked_by_id` from `requests.jsonl`
-(older entries: the name, no mention); Seerr requests use the Discord ID the
-person set in Seerr (Profile › Notifications › Discord), else their Seerr
-name.
+(older entries: the name, no mention); requests made in Seerr name the
+person's Seerr user, without a mention.
 
 Posting: `sudo -n -u openclaw /usr/local/bin/kerrigan-desk-post` with the
 text on stdin. The wrapper ([kerrigan-desk-post](kerrigan-desk-post))

@@ -80,12 +80,6 @@ class Clients:
         """The newest requests (any status), each with its media and requestedBy."""
         return (self._seerr(f"/request?take={int(take)}&skip=0&sort=added&filter=all") or {}).get("results", [])
 
-    def seerr_discord_id(self, user_id: int) -> str:
-        """The Discord user ID a person set in Seerr (Profile > Notifications > Discord), or ''."""
-        data = self._seerr(f"/user/{int(user_id)}/settings/notifications") or {}
-        value = str(data.get("discordId") or "")
-        return value if value.isdigit() else ""
-
     def seerr_quota(self, user_id: int) -> dict:
         return self._seerr(f"/user/{int(user_id)}/quota") or {}
 

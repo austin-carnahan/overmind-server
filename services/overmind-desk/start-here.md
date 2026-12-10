@@ -58,7 +58,7 @@ Search in Seerr and press **Request** (for shows, pick seasons). It appears in J
 - **Early Release - Temporary:** only for movies still in theaters. Gets camera/screener copies (worse picture and sound), then switches to a proper copy by itself after the digital release, usually within a day. Best effort: if it hasn't after a few days, ask **@Kerrigan**.
 Shows always use Default.
 
-No 4K, and files are kept modest, so some titles take a while. **You'll get a post here** when it's ready, or if it gets stuck. To be @-mentioned for Seerr requests, add your Discord user ID in Seerr: your profile → Settings → Notifications → Discord.
+No 4K, and files are kept modest, so some titles take a while. **You'll get a post here** when it's ready, or if it gets stuck.
 
 # 4. What gets deleted ❤️
 Once nobody has played it for **{{idle_days}} days**:

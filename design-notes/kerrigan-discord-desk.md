@@ -634,9 +634,11 @@ written by the desk's code.
     sender's Discord ID from the message's metadata, and logs it with the
     Seerr request id. Older entries have only a username: named, not
     mentioned.
-  - Requests made in Seerr: the Discord ID each person can set in Seerr
-    (Profile › Notifications › Discord). Not set: the post names their
-    Seerr user instead.
+  - Requests made in Seerr: the post names their Seerr user, without a
+    mention. Seerr has an optional per-user Discord ID field, but filling
+    it in means finding your Discord user ID in Developer Mode; the admin
+    decided (2026-12-10) that nobody would, so it isn't used or mentioned
+    anywhere.
 - **No flood at start:** the first run records the state of every existing
   request and posts nothing. Stuck checks still apply to requests made in
   the last three days. At most 8 posts per run; the rest wait for the next.

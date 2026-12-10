@@ -1272,7 +1272,7 @@ def _iso_ago(hours):
 
 class UpdatesTest(FixBase):
     """The request updates: a first run posts nothing; then ready (with the mention from the request log or
-    Seerr's Discord ID), failed, stuck with near-misses (quiet until something new), stage changes, and the
+    the Seerr name), failed, stuck with near-misses (quiet until something new), stage changes, and the
     Early Release cam then proper copy. Posts that fail are retried."""
 
     def setUp(self):
@@ -1294,7 +1294,6 @@ class UpdatesTest(FixBase):
                                                    {"type": 4, "release_date": "2021-10-22T00:00:00.000Z"}]}]}})
         ROUTES["/seerr/api/v1/movie/329865"] = (200, {"title": "Arrival"})
         ROUTES["/seerr/api/v1/movie/1"] = (200, {"title": "Arrival II", "releaseDate": "2018-01-01"})
-        ROUTES["/seerr/api/v1/user/5/settings/notifications"] = (200, {"discordId": "555555555555555555"})
         self.requests = [
             {"id": 101, "status": 2, "type": "movie", "createdAt": _iso_ago(1), "media": {"tmdbId": 329865},
              "requestedBy": {"id": 9, "displayName": "Kerrigan"}},
@@ -1331,7 +1330,7 @@ class UpdatesTest(FixBase):
         self.run_once()
         stuck, ready = self.posts                                                       # oldest request first
         self.assertEqual(ready, "🎬 <@777777777777777777> **Arrival (2016)** is ready to watch on Jellyfin.")
-        self.assertTrue(stuck.startswith("🔎 <@555555555555555555> nothing for **Dune (2021)** fits"))
+        self.assertTrue(stuck.startswith("🔎 May: nothing for **Dune (2021)** fits"))
         self.assertIn("too big for the server (limit", stuck)
         self.assertNotIn("2160p", stuck)                                                # 4K is never offered
         self.assertFalse(any("Arrival II" in p for p in self.posts))                    # failed before the first run
