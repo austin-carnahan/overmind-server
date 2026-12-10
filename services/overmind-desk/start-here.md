@@ -58,7 +58,7 @@ Search in Seerr and press **Request** (for shows, pick seasons). It appears in J
 - **Early Release - Temporary:** only for movies still in theaters. Gets camera/screener copies (worse picture and sound), then switches to a proper copy by itself after the digital release, usually within a day. Best effort: if it hasn't after a few days, ask **@Kerrigan**.
 Shows always use Default.
 
-No 4K, and files are kept modest, so some titles take a while. Nothing after a day? Say so here.
+No 4K, and files are kept modest, so some titles take a while. **You'll get a post here** when it's ready, or if it gets stuck. To be @-mentioned for Seerr requests, add your Discord user ID in Seerr: your profile → Settings → Notifications → Discord.
 
 # 4. What gets deleted ❤️
 Once nobody has played it for **{{idle_days}} days**:
@@ -77,7 +77,7 @@ First it sits in **Leaving Soon** on the Jellyfin home screen for **{{grace_days
 - **Problem? Say so here** instead of re-requesting.
 
 # 6. Kerrigan, the help bot 🤖
-Mention **@Kerrigan** here with what's wrong: "my request for *The Bear* never showed up", "*Dune* won't play", "no subtitles on *Shogun* E3". She can find where a request is stuck, search again, fetch subtitles, fix posters and info, and restart Jellyfin or Seerr. **Want something?** Request it in Seerr, or ask her to request it for you. **Still nothing?** She looks further, even on the web, and sends a copy to {{admin}} to approve. She also knows this post and the server's current settings, so ask her how anything works. Anything else she passes to {{admin}}. She can't create accounts or change settings.
+Mention **@Kerrigan** here, or just **Reply** to one of her messages, with what's wrong: "my request for *The Bear* never showed up", "*Dune* won't play", "no subtitles on *Shogun* E3". She can find where a request is stuck, search again, fetch subtitles, fix posters and info, and restart Jellyfin or Seerr. **Want something?** Request it in Seerr, or ask her to request it for you; she checks whether it's out yet, and for a movie still in theaters asks if you want a cam copy now or a proper one later. **Still nothing?** She looks further, even on the web, and sends a copy to {{admin}} to approve. She also knows this post and the server's current settings, so ask her how anything works. Anything else she passes to {{admin}}. She can't create accounts or change settings. **DM her** for recommendations and questions; requests and fixes happen here in the channel.
 
 # 📖 Glossary
 *You only use Jellyfin and Seerr; the rest runs behind the scenes.*

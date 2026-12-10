@@ -15,10 +15,16 @@
 #   - sudoers.d/overmind-desk (validated with visudo before it goes live)
 #   - /usr/local/bin/overmind-desk, the systemd unit, then starts it and
 #     waits for /healthz; the daily overmind-desk-guide timer (pinned post)
+#   - request updates: /usr/local/bin/kerrigan-desk-post (posts as Kerrigan's
+#     bot through OpenClaw), /etc/overmind-desk/post-channel (the channel ID,
+#     from OVERMIND_DESK_CHANNEL_ID or OpenClaw's desk account), and the
+#     15-minute overmind-desk-updates timer; its first run records the
+#     existing requests and posts nothing
 #
-# Revert: sudo systemctl disable --now overmind-desk overmind-desk-guide.timer; sudo rm -f
-#   /etc/systemd/system/overmind-desk.service /etc/systemd/system/overmind-desk-guide.* /etc/sudoers.d/overmind-desk
-#   /usr/local/bin/overmind-desk; sudo rm -rf /opt/overmind-desk
+# Revert: sudo systemctl disable --now overmind-desk overmind-desk-guide.timer overmind-desk-updates.timer;
+#   sudo rm -f /etc/systemd/system/overmind-desk.service /etc/systemd/system/overmind-desk-guide.*
+#   /etc/systemd/system/overmind-desk-updates.* /etc/sudoers.d/overmind-desk /usr/local/bin/overmind-desk
+#   /usr/local/bin/kerrigan-desk-post /etc/overmind-desk/post-channel; sudo rm -rf /opt/overmind-desk
 #   (keep /etc/overmind-desk and /var/lib/overmind/desk unless starting over)
 set -euo pipefail
 
@@ -72,15 +78,41 @@ mv -f "$tmp" /etc/sudoers.d/overmind-desk
 visudo -c >/dev/null || { rm -f /etc/sudoers.d/overmind-desk; echo "sudoers didn't validate with it; removed" >&2; exit 1; }
 echo "installed /etc/sudoers.d/overmind-desk"
 
+# Request updates: the channel they post to, and the wrapper that posts as the bot
+channel=$(sed -n 's/^OVERMIND_DESK_CHANNEL_ID=\([0-9]*\)$/\1/p' /etc/overmind-desk/env)
+if [ -z "$channel" ]; then
+    channel=$(sudo -u openclaw bash -lc 'cd ~ && openclaw config get channels.discord.accounts.desk.guilds --json' 2>/dev/null \
+        | python3 -c 'import json,sys
+t=sys.stdin.read(); g=json.loads(t[t.index("{"):])
+ids=[c for guild in g.values() for c, v in (guild.get("channels") or {}).items() if (v or {}).get("enabled", True)]
+print(ids[0] if len(ids) == 1 else "")' 2>/dev/null || true)
+fi
+if [[ $channel =~ ^[0-9]{15,22}$ ]]; then
+    printf '%s\n' "$channel" > /etc/overmind-desk/.post-channel.tmp
+    chmod 0644 /etc/overmind-desk/.post-channel.tmp
+    mv -f /etc/overmind-desk/.post-channel.tmp /etc/overmind-desk/post-channel
+    echo "request updates post to channel $channel"
+else
+    echo "no channel ID (set OVERMIND_DESK_CHANNEL_ID in /etc/overmind-desk/env); request updates stay off" >&2
+fi
+install -m 0755 -o root -g root "$here/kerrigan-desk-post" /usr/local/bin/kerrigan-desk-post
+
 # CLI and service
 install -m 0755 -o root -g root "$here/overmind-desk" /usr/local/bin/overmind-desk
-for unit in overmind-desk.service overmind-desk-guide.service overmind-desk-guide.timer; do
+for unit in overmind-desk.service overmind-desk-guide.service overmind-desk-guide.timer \
+            overmind-desk-updates.service overmind-desk-updates.timer; do
     install -m 0644 -o root -g root "$here/$unit" "/etc/systemd/system/$unit"
 done
 systemctl daemon-reload
 systemctl enable --quiet overmind-desk
 systemctl enable --quiet --now overmind-desk-guide.timer
 systemctl restart overmind-desk
+if [ -s /etc/overmind-desk/post-channel ]; then
+    systemctl enable --quiet --now overmind-desk-updates.timer
+    # the first run records the existing requests and posts nothing
+    [ -e /var/lib/overmind/desk/updates.json ] || systemctl start overmind-desk-updates.service \
+        || echo "the first request-updates run failed: journalctl -t overmind-desk-updates" >&2
+fi
 
 for _ in $(seq 1 30); do
     if body=$(curl -fsS -m 3 http://127.0.0.1:8003/healthz 2>/dev/null); then

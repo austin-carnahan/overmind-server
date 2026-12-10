@@ -16,6 +16,7 @@ import time
 from . import svc
 from .desk_requests import RequestLog, desk_user
 from .http import ServiceError
+from .release import movie_release, today_utc
 from .restarts import RestartLog
 from .services import REQUEST_STATUS, Clients
 from .tools import NOT_IN_ARR, _allowed_qualities, _queue_entry, _reason, _year, arr_series_for, arr_target, categorize
@@ -229,6 +230,57 @@ def promote_early_release(c: Clients, title: str, year: int | None, proper_copy_
     return out
 
 
+def switch_to_early_release(c: Clients, title: str, year: int | None, confirm: bool, limiter, asked_by: str = "",
+                            wait_s: float = 60, sleep=time.sleep, now: float | None = None) -> dict:
+    """The one move onto Early Release: a requested movie on Default that's in theaters, not out on digital
+    or disc, with no file and nothing downloading. promote_early_release (and the daily job) move it back."""
+    target = arr_target(c, title, year)
+    if not target or target[0] != "radarr":
+        return {"done": False, "reason": "No movie by that name in Radarr: it has to be requested first "
+                                         "(request_title with early_release=true does both)."}
+    _, movie, r = target
+    label = _label(movie)
+    profiles = {p.get("name"): p.get("id") for p in c.quality_profiles("radarr")}
+    early, default = profiles.get(EARLY_PROFILE), profiles.get(DEFAULT_PROFILE)
+    if early is None or default is None:
+        return {"done": False, "escalate": True, "reason": "Radarr's profiles aren't what this tool expects. Escalate it."}
+    if movie.get("qualityProfileId") == early:
+        return {"done": False, "title": label, "reason": "It's already on Early Release."}
+    if movie.get("qualityProfileId") != default:
+        return {"done": False, "title": label, "escalate": True,
+                "reason": "It's on a profile other than Default; only the admin changes that. Escalate it."}
+    if not movie.get("monitored"):
+        return {"done": False, "title": label, "reason": "It isn't being watched for (not monitored). If they still "
+                                                         "want it, request it again."}
+    if movie.get("hasFile"):
+        return {"done": False, "title": label, "reason": "A copy is already on the server."}
+    if _downloads(c, "radarr", movie["id"]):
+        return {"done": False, "title": label, "reason": "A copy is downloading right now."}
+    release = movie_release(c.seerr_details("movie", r["id"]), today_utc(now))
+    if release["stage"] != "in_theaters":
+        why = ("it's already out on digital or disc, so a proper copy comes the usual way" if release["stage"] == "out"
+               else "it isn't in theaters yet, so there are no early copies to get")
+        return {"done": False, "title": label, "release": release, "reason": f"Early Release isn't for it: {why}."}
+    if not confirm:
+        return {"done": False, "would_switch": label, "release": release,
+                "what_it_does": "Moves it to Early Release: Radarr then takes a cam or screener copy (worse picture "
+                                "and sound) and searches now. Once a digital or disc release date passes, the "
+                                "daily job moves it back to Default and a proper copy replaces the cam.",
+                "next": "Make sure they want a cam copy now rather than waiting, then call again with confirm=true."}
+    wait = limiter(f"search:radarr:{movie['id']}", 1800)
+    if wait:
+        return _limited("A search for this movie", wait)
+    c.radarr_set_profile(movie["id"], early)
+    if c.arr_item("radarr", movie["id"]).get("qualityProfileId") != early:
+        return {"done": False, "title": label, "escalate": True, "reason": "Radarr didn't take the change. Escalate it."}
+    RequestLog(c.cfg.state_dir).add(title=label, kind="movie", seasons=None, profile="Early Release",
+                                    asked_by=asked_by[:200], result="switched to Early Release")
+    out = {"done": True, "switched": label, "release": release}
+    out.update(_search_and_report(c, "radarr", movie["id"], {"name": "MoviesSearch", "movieIds": [movie["id"]]},
+                                  wait_s, sleep))
+    return out
+
+
 def subtitle_search(c: Clients, title: str, year: int | None, limiter) -> dict:
     target = arr_target(c, title, year)
     if not target:
@@ -388,17 +440,6 @@ def _match(c: Clients, title: str, year: int | None, media_type: str | None, tmd
     return exact or results
 
 
-def _released_kinds(details: dict, today: str) -> set:
-    """Which kinds of release have happened anywhere: theatrical, digital, disc (TMDB types 2-5)."""
-    kinds = {2: "theatrical", 3: "theatrical", 4: "digital", 5: "disc"}
-    out = set()
-    for country in (details.get("releases") or {}).get("results") or []:
-        for d in country.get("release_dates") or []:
-            if d.get("type") in kinds and (d.get("release_date") or "9999")[:10] <= today:
-                out.add(kinds[d["type"]])
-    return out
-
-
 def _limit_left(q: dict, noun: str) -> str:
     if not q or not q.get("limit"):
         return "no limit"
@@ -407,7 +448,7 @@ def _limit_left(q: dict, noun: str) -> str:
 
 def request_title(c: Clients, title: str, year: int | None, media_type: str | None, seasons: list | None,
                   early_release: bool, confirm: bool, asked_by: str, tmdb_id: int | None = None,
-                  now: float | None = None) -> dict:
+                  now: float | None = None, asked_by_id: str = "") -> dict:
     """File a normal Seerr request under Kerrigan's own account (approved automatically; Radarr/Sonarr
     then search the usual way)."""
     if media_type not in (None, "movie", "tv"):
@@ -439,15 +480,15 @@ def request_title(c: Clients, title: str, year: int | None, media_type: str | No
         if status in (4, 5):
             return {"done": False, "title": label, "reason": "It's already on the server."}
         profile = "Default"
+        release = movie_release(details, today_utc(now))
+        out["release"] = release
         if early_release:
-            today = time.strftime("%Y-%m-%d", time.gmtime(now or time.time()))
-            released = _released_kinds(details, today)
-            if released & {"digital", "disc"}:
-                return {"done": False, "title": label,
+            if release["stage"] == "out":
+                return {"done": False, "title": label, "release": release,
                         "reason": "It's already out on digital or disc, so Early Release isn't for it: request it "
                                   "without early_release and a proper copy comes the usual way."}
-            if "theatrical" not in released:
-                return {"done": False, "title": label,
+            if release["stage"] != "in_theaters":
+                return {"done": False, "title": label, "release": release,
                         "reason": "It isn't in theaters yet, so there are no early copies to get. Request it without "
                                   "early_release; it downloads by itself once a proper copy is out."}
             early = next((p for p in c.quality_profiles("radarr") if p.get("name") == EARLY_PROFILE), None)
@@ -499,14 +540,16 @@ def request_title(c: Clients, title: str, year: int | None, media_type: str | No
     res = res if isinstance(res, dict) else {}
     log = RequestLog(c.cfg.state_dir)
     entry = dict(title=label, kind=kind, seasons=out.get("seasons"), profile=out.get("profile"),
-                 asked_by=asked_by[:200])
+                 asked_by=asked_by[:200], asked_by_id=asked_by_id if asked_by_id.isdigit() else "")
     if code != 201:
         why = str(res.get("message") or f"HTTP {code}")[:300]
         log.add(**entry, result=f"refused: {why}")
         return {"done": False, "title": label, "reason": f"Seerr turned the request down: {why}"}
-    log.add(**entry, result=f"request {res.get('id')} {REQUEST_STATUS.get(res.get('status'), res.get('status'))}")
+    log.add(**entry, request_id=res.get("id"),
+            result=f"request {res.get('id')} {REQUEST_STATUS.get(res.get('status'), res.get('status'))}")
     return {"done": True, "requested": out, "status": REQUEST_STATUS.get(res.get("status"), "filed"),
-            "next": "Tell them it's requested and Radarr/Sonarr are searching. find_title in a few minutes shows "
+            "next": "Tell them it's requested and Radarr/Sonarr are searching, and that a post in the channel "
+                    "will tell them when it's ready or if it gets stuck. find_title in a few minutes shows "
                     "whether it's downloading. If nothing is after that, why_nothing_qualifies explains why, and "
                     "the skill's \"look further\" steps take over."}
 

@@ -263,7 +263,7 @@ class DeskTest(DeskBase):
             "refresh_library", "refresh_metadata", "research", "subtitle_search", "retry_request",
             "cancel_request", "restart_service", "promote_early_release", "propose_download",
             "proposal_status", "server_guide", "account_check", "request_title", "discover_titles", "more_like",
-            "scores", "fresh_picks", "fresh_posted", "server_snapshot"]))
+            "scores", "fresh_picks", "fresh_posted", "server_snapshot", "switch_to_early_release"]))
 
     def test_service_health(self):
         r = self.call("service_health")
@@ -797,16 +797,21 @@ class RequestTest(FixBase):
     def test_movie_dry_run_then_request(self):
         r = self.call("request_title", {"title": "arrival", "asked_by": "aunt-may"})
         self.assertFalse(r["done"])
+        release = r["would_request"].pop("release")
         self.assertEqual(r["would_request"], {"title": "Arrival (2016)", "type": "movie", "profile": "Default"})
+        self.assertEqual((release["stage"], release["digital"]), ("out", "2017-01-31"))
         self.assertEqual(r["your_limit"], "18 of 20 movies left this week")
         self.assertEqual(self.requests(), [])
-        r = self.call("request_title", {"title": "arrival", "confirm": True, "asked_by": "aunt-may"})
+        r = self.call("request_title", {"title": "arrival", "confirm": True, "asked_by": "aunt-may",
+                                        "asked_by_id": "123456789012345678"})
         self.assertTrue(r["done"])
         self.assertEqual(r["status"], "approved")
         self.assertEqual(self.requests()[0][3], {"mediaType": "movie", "mediaId": 329865, "is4k": False, "userId": 9})
         log = (Path(self.tmp.name) / "requests.jsonl").read_text()
         self.assertIn("aunt-may", log)
         self.assertIn("request 501 approved", log)
+        entry = json.loads(log.splitlines()[-1])
+        self.assertEqual((entry["asked_by_id"], entry["request_id"]), ("123456789012345678", 501))
 
     def test_show_needs_seasons_and_skips_ones_already_there(self):
         self.assertIn("which seasons", self.call("request_title", {"title": "The Bear"})["reason"])
@@ -835,8 +840,11 @@ class RequestTest(FixBase):
     def test_early_release_in_theaters(self):
         ROUTES["/seerr/api/v1/search"] = (200, {"results": [ARRIVAL]})
         ROUTES["/seerr/api/v1/movie/329865"] = (200, {"releases": {"results": [
-            {"iso_3166_1": "US", "release_dates": [{"type": 3, "release_date": "2016-11-11T00:00:00.000Z"},
+            {"iso_3166_1": "US", "release_dates": [{"type": 3, "release_date": _days_ago(20) + "T00:00:00.000Z"},
                                                    {"type": 4, "release_date": "2999-01-01T00:00:00.000Z"}]}]}})
+        dry = self.call("request_title", {"title": "Arrival"})
+        self.assertEqual(dry["would_request"]["release"]["stage"], "in_theaters")
+        self.assertIn("expected 2999-01-01", dry["would_request"]["release"]["advice"])
         r = self.call("request_title", {"title": "Arrival", "early_release": True, "confirm": True})
         self.assertTrue(r["done"])
         self.assertEqual(self.requests()[0][3]["profileId"], 8)
@@ -1188,3 +1196,203 @@ class RedactTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReleaseTest(unittest.TestCase):
+    """The release stage from TMDb's dates: US first, and an old theatrical-only film counts as out."""
+
+    def stage(self, *dates, today="2026-12-09"):
+        from overmind_desk.release import movie_release
+        results = {}
+        for kind, day, cc in dates:
+            results.setdefault(cc, []).append({"type": kind, "release_date": day + "T00:00:00.000Z"})
+        return movie_release({"releases": {"results": [{"iso_3166_1": cc, "release_dates": v}
+                                                       for cc, v in results.items()]}}, today)
+
+    def test_stages(self):
+        self.assertEqual(self.stage()["stage"], "unknown")
+        r = self.stage((3, "2027-03-01", "US"))
+        self.assertEqual((r["stage"], r["theatrical"]), ("not_out", "2027-03-01"))
+        r = self.stage((3, "2026-11-20", "FR"), (3, "2026-11-27", "US"), (4, "2027-01-20", "FR"), (4, "2027-01-06", "US"))
+        self.assertEqual((r["stage"], r["theatrical"], r["digital"], r["digital_out"]),
+                         ("in_theaters", "2026-11-27", "2027-01-06", False))                     # US dates first
+        self.assertIn("Early Release", r["advice"])
+        r = self.stage((3, "2026-10-01", "US"), (4, "2026-12-01", "GB"))
+        self.assertEqual((r["stage"], r["digital_out"]), ("out", True))                          # digital anywhere
+        r = self.stage((3, "1958-05-09", "US"))
+        self.assertEqual(r["stage"], "out")                                                     # Vertigo: no digital date
+
+
+class SwitchEarlyReleaseTest(FixBase):
+    """switch_to_early_release: only a requested movie on Default, in theaters, with nothing on the server or
+    downloading; a dry run, then the profile change and a search."""
+
+    def setUp(self):
+        super().setUp()
+        ROUTES["/radarr/api/v3/queue"] = (200, {"records": []})
+        ROUTES["/radarr/api/v3/qualityprofile"] = (200, [{"id": 6, "name": "Default"},
+                                                         {"id": 8, "name": "Early Release - Temporary"}])
+        ROUTES["/radarr/api/v3/movie/10"] = (200, {"id": 10, "qualityProfileId": 8})
+        self.theaters(_days_ago(10))
+
+    def theaters(self, day, digital="2999-01-01"):
+        ROUTES["/seerr/api/v1/movie/438631"] = (200, {"mediaInfo": {"status": 3}, "releases": {"results": [
+            {"iso_3166_1": "US", "release_dates": [{"type": 3, "release_date": day + "T00:00:00.000Z"},
+                                                   {"type": 4, "release_date": digital + "T00:00:00.000Z"}]}]}})
+
+    def test_dry_run_then_switch(self):
+        r = self.call("switch_to_early_release", {"title": "Dune", "year": 2021})
+        self.assertEqual((r["done"], r["would_switch"]), (False, "Dune (2021)"))
+        self.assertEqual(self.writes(), [])
+        r = self.call("switch_to_early_release", {"title": "Dune", "year": 2021, "confirm": True, "asked_by": "may"})
+        self.assertTrue(r["done"])
+        put = [w for w in self.writes("PUT") if w[1] == "/radarr/api/v3/movie/editor"]
+        self.assertEqual(put[0][3], {"movieIds": [10], "qualityProfileId": 8})
+        self.assertTrue(any(w[1] == "/radarr/api/v3/command" for w in self.writes("POST")))
+        self.assertIn("switched to Early Release", (Path(self.tmp.name) / "requests.jsonl").read_text())
+
+    def test_refusals(self):
+        self.theaters("2021-09-15", "2021-10-21")
+        self.assertIn("already out", self.call("switch_to_early_release", {"title": "Dune", "confirm": True})["reason"])
+        self.theaters("2999-01-01")
+        self.assertIn("isn't in theaters", self.call("switch_to_early_release", {"title": "Dune"})["reason"])
+        self.theaters(_days_ago(10))
+        movies = ROUTES["/radarr/api/v3/movie"][1]
+        ROUTES["/radarr/api/v3/movie"] = (200, [{**movies[0], "qualityProfileId": 8}])
+        self.assertIn("already on Early Release", self.call("switch_to_early_release", {"title": "Dune"})["reason"])
+        ROUTES["/radarr/api/v3/movie"] = (200, [{**movies[0], "hasFile": True}])
+        self.assertIn("already on the server", self.call("switch_to_early_release", {"title": "Dune"})["reason"])
+        self.assertEqual(self.writes(), [])
+
+
+def _iso_ago(hours):
+    import datetime as dt
+    return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+class UpdatesTest(FixBase):
+    """The request updates: a first run posts nothing; then ready (with the mention from the request log or
+    Seerr's Discord ID), failed, stuck with near-misses (quiet until something new), stage changes, and the
+    Early Release cam then proper copy. Posts that fail are retried."""
+
+    def setUp(self):
+        super().setUp()
+        from overmind_desk import updates
+        from overmind_desk.services import Clients
+        self.updates, self.c = updates, Clients(make_cfg(self.base, self.tmp.name))
+        self.posts, self.post_ok = [], True
+        ROUTES["/radarr/api/v3/queue"] = (200, {"records": []})
+        ROUTES["/radarr/api/v3/qualityprofile"] = (200, [{"id": 6, "name": "Default"},
+                                                         {"id": 8, "name": "Early Release - Temporary"}])
+        ROUTES["/radarr/api/v3/movie"] = (200, [
+            {"id": 20, "title": "Arrival", "year": 2016, "tmdbId": 329865, "monitored": True, "hasFile": False,
+             "qualityProfileId": 6},
+            {"id": 10, "title": "Dune", "year": 2021, "tmdbId": 438631, "monitored": True, "hasFile": False,
+             "runtime": 155, "qualityProfileId": 6}])
+        ROUTES["/seerr/api/v1/movie/438631"] = (200, {"title": "Dune", "releases": {"results": [
+            {"iso_3166_1": "US", "release_dates": [{"type": 3, "release_date": "2021-10-22T00:00:00.000Z"},
+                                                   {"type": 4, "release_date": "2021-10-22T00:00:00.000Z"}]}]}})
+        ROUTES["/seerr/api/v1/movie/329865"] = (200, {"title": "Arrival"})
+        ROUTES["/seerr/api/v1/movie/1"] = (200, {"title": "Arrival II", "releaseDate": "2018-01-01"})
+        ROUTES["/seerr/api/v1/user/5/settings/notifications"] = (200, {"discordId": "555555555555555555"})
+        self.requests = [
+            {"id": 101, "status": 2, "type": "movie", "createdAt": _iso_ago(1), "media": {"tmdbId": 329865},
+             "requestedBy": {"id": 9, "displayName": "Kerrigan"}},
+            {"id": 102, "status": 2, "type": "movie", "createdAt": _iso_ago(24), "media": {"tmdbId": 438631},
+             "requestedBy": {"id": 5, "displayName": "May"}},
+            {"id": 103, "status": 4, "type": "movie", "createdAt": _iso_ago(30), "media": {"tmdbId": 1},
+             "requestedBy": {"id": 6, "displayName": "Ben"}}]
+        self.set_requests()
+        (Path(self.tmp.name) / "requests.jsonl").write_text(json.dumps(
+            {"time": "2026-12-09T09:00:00-0600", "title": "Arrival (2016)", "asked_by": "ember",
+             "asked_by_id": "777777777777777777", "request_id": 101, "result": "request 101 approved"}) + "\n")
+
+    def set_requests(self):
+        ROUTES["/seerr/api/v1/request"] = (200, {"results": list(self.requests)})
+
+    def post(self, text):
+        if self.post_ok:
+            self.posts.append(text)
+        return self.post_ok
+
+    def run_once(self, apply=True, hours_later=0):
+        said = []
+        self.updates.run(self.c, apply, post=self.post, now=time.time() + hours_later * 3600, out=said.append)
+        return said
+
+    def set_movie(self, movie_id, **fields):
+        movies = ROUTES["/radarr/api/v3/movie"][1]
+        ROUTES["/radarr/api/v3/movie"] = (200, [{**m, **fields} if m["id"] == movie_id else m for m in movies])
+
+    def test_first_run_posts_nothing_then_changes_post(self):
+        self.assertIn("posted nothing", self.run_once()[0])
+        self.assertEqual(self.posts, [])
+        self.set_movie(20, hasFile=True, movieFile={"quality": {"quality": {"name": "Bluray-1080p"}}})
+        self.run_once()
+        stuck, ready = self.posts                                                       # oldest request first
+        self.assertEqual(ready, "🎬 <@777777777777777777> **Arrival (2016)** is ready to watch on Jellyfin.")
+        self.assertTrue(stuck.startswith("🔎 <@555555555555555555> nothing for **Dune (2021)** fits"))
+        self.assertIn("too big for the server (limit", stuck)
+        self.assertNotIn("2160p", stuck)                                                # 4K is never offered
+        self.assertFalse(any("Arrival II" in p for p in self.posts))                    # failed before the first run
+        self.run_once()
+        self.run_once(hours_later=24 * 4)                                               # same near-misses: quiet
+        self.assertEqual(len(self.posts), 2)
+
+    def test_failed_and_stage_posts(self):
+        self.run_once()
+        self.requests.append({"id": 104, "status": 4, "type": "movie", "createdAt": _iso_ago(0.5),
+                              "media": {"tmdbId": 1}, "requestedBy": {"id": 6, "displayName": "Ben"}})
+        ROUTES["/seerr/api/v1/movie/329865"] = (200, {"title": "Arrival", "releases": {"results": [
+            {"iso_3166_1": "US", "release_dates": [{"type": 3, "release_date": _days_ago(10) + "T00:00:00.000Z"}]}]}})
+        self.set_requests()
+        self.run_once(hours_later=7)
+        failed = [p for p in self.posts if "didn't reach" in p]
+        self.assertEqual(failed, ["⚠️ Ben: the request for **Arrival II (2018)** didn't reach the downloader. Reply "
+                                  "here and Kerrigan can retry it."])
+        theaters = [p for p in self.posts if "still in theaters" in p]
+        self.assertEqual(len(theaters), 1)
+        self.assertIn("<@777777777777777777> **Arrival (2016)** is still in theaters (no digital release date yet)",
+                      theaters[0])
+
+    def test_cam_then_proper_copy(self):
+        self.run_once()
+        self.set_movie(20, hasFile=True, qualityProfileId=8, movieFile={"quality": {"quality": {"name": "TELESYNC"}}})
+        self.run_once()
+        self.assertIn("a cam copy of **Arrival (2016)**", self.posts[-1])
+        self.set_movie(20, hasFile=True, qualityProfileId=6, movieFile={"quality": {"quality": {"name": "WEBDL-1080p"}}})
+        self.run_once()
+        self.assertIn("the proper copy of **Arrival (2016)** has replaced the cam", self.posts[-1])
+        self.assertFalse(any("is ready to watch" in p for p in self.posts))
+
+    def test_dry_run_changes_nothing_and_failed_posts_retry(self):
+        self.run_once()
+        state = (Path(self.tmp.name) / "updates.json").read_text()
+        self.set_movie(20, hasFile=True, movieFile={"quality": {"quality": {"name": "Bluray-1080p"}}})
+        said = self.run_once(apply=False)
+        self.assertTrue(any("would post" in x and "Arrival" in x for x in said))
+        self.assertEqual((Path(self.tmp.name) / "updates.json").read_text(), state)
+        self.post_ok = False
+        self.run_once()
+        self.post_ok = True
+        self.run_once()
+        self.assertEqual(sum("Arrival (2016)** is ready" in p for p in self.posts), 1)
+
+
+class FreshRequestsTest(RecommendTest):
+    """Fresh Friday takes in the week's requests: listed by title, used as deep-cut anchors, never offered."""
+
+    def test_requested_this_week(self):
+        from overmind_desk import recommend
+        from overmind_desk.services import Clients
+        ROUTES["/seerr/api/v1/request"] = (200, {"results": [
+            {"id": 1, "status": 2, "type": "movie", "createdAt": _iso_ago(30), "media": {"tmdbId": 1002},
+             "requestedBy": {"id": 3}},
+            {"id": 2, "status": 2, "type": "movie", "createdAt": _iso_ago(24 * 20), "media": {"tmdbId": 1001}}]})
+        ROUTES["/seerr/api/v1/movie/1002/recommendations"] = (200, {"results": [
+            {**CULT, "id": 2003, "title": "Other Gem"}]})
+        ROUTES["/seerr/api/v1/movie/2003"] = (200, {"title": "Other Gem", "releaseDate": "1985-05-01"})
+        r = recommend.fresh_picks(Clients(make_cfg(self.base, self.tmp.name)))
+        self.assertEqual(r["requested_this_week"], ["Stale"])
+        self.assertIn("since Stale was requested this week", [d["why"] for d in r["deep_cuts"]])
+        self.assertNotIn("May", json.dumps(r))

@@ -1,0 +1,23 @@
+# Every 15 minutes: post request updates in the help-desk channel (ready, Early Release cam/proper,
+# failed, blocked, stuck with near-misses). Written by code, no model. Installed by install-overmind-desk;
+# started by overmind-desk-updates.timer. Design: design-notes/kerrigan-discord-desk.md, "Request updates".
+[Unit]
+Description=overmind-desk: post request updates in the help-desk channel
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=overmind-desk
+Group=overmind-desk
+EnvironmentFile=/etc/overmind-desk/env
+WorkingDirectory=/opt/overmind/services/overmind-desk
+ExecStart=/opt/overmind-desk/venv/bin/python -m overmind_desk.updates --apply
+SyslogIdentifier=overmind-desk-updates
+UMask=0027
+TimeoutStartSec=15min
+# Posting goes through `sudo -u openclaw` and OpenClaw's CLI, which lives in /home/openclaw: so no
+# NoNewPrivileges (it blocks sudo) and no ProtectHome (the CLI inherits this unit's mount namespace).
+ProtectSystem=full
+PrivateTmp=yes
+ReadWritePaths=/var/lib/overmind/desk

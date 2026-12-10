@@ -9,6 +9,7 @@
 #   overmind-desk guide [--apply|--print]  the pinned start-here post: what would change, update it, or show it
 #   overmind-desk requests [--days N]      what Kerrigan requested in Seerr, and who asked (default: last 7 days)
 #   overmind-desk requests account [--apply]  make Kerrigan's Seerr account and set its weekly limit
+#   overmind-desk updates [--apply]        the request updates the next run would post (or post them now)
 set -euo pipefail
 
 cd /opt/overmind/services/overmind-desk
@@ -36,5 +37,10 @@ case ${1:-} in
                 exec /opt/overmind-desk/venv/bin/python -m overmind_desk.desk_requests "$@"' overmind-desk "$@"
         fi
         exec /opt/overmind-desk/venv/bin/python -m overmind_desk.desk_requests "$@" ;;
-    *) sed -n '4,11p' "$0"; exit 2 ;;
+    updates)
+        shift
+        exec sudo -u overmind-desk bash -c 'set -a; . /etc/overmind-desk/env; set +a
+            cd /opt/overmind/services/overmind-desk
+            exec /opt/overmind-desk/venv/bin/python -m overmind_desk.updates "$@"' overmind-desk "$@" ;;
+    *) sed -n '4,12p' "$0"; exit 2 ;;
 esac

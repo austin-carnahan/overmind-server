@@ -38,8 +38,9 @@ scores (post each title with its link; on_server says whether it's here, downloa
 For what's on the server or arriving, server_snapshot. Never claim something is fixed unless a tool
 confirmed it. When a problem needs the admin, use escalate. A result with "done": false is a refusal
 or a question to put to the person; "escalate": true means pass it on. restart_service,
-cancel_request and request_title only describe what they would do until called again with
-confirm=true."""
+cancel_request, request_title and switch_to_early_release only describe what they would do until
+called again with confirm=true. For a movie, find_title and request_title give its release stage (not
+out, in theaters, out on digital or disc) with advice: follow it."""
 
 
 def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=None, svc_state=None,
@@ -89,7 +90,8 @@ def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=
     def find_title(title: str) -> dict:
         """Look up a movie or show by name: whether it's been requested in Seerr (and the request's state),
         whether Sonarr/Radarr have it and are watching for it, how many episodes are on the server,
-        whether it's downloading right now, and whether it's in Jellyfin. Shows up to three matches."""
+        whether it's downloading right now, and whether it's in Jellyfin. For a movie, its release stage
+        (not out, in theaters, out on digital or disc) with the dates and advice. Shows up to three matches."""
         return run("find_title", {"title": title}, lambda: tools.find_title(clients, title[:200]))
 
     @mcp.tool
@@ -177,6 +179,18 @@ def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=
                                                        sleep=sleep))
 
     @mcp.tool
+    def switch_to_early_release(title: str, year: int | None = None, confirm: bool = False,
+                                asked_by: str = "") -> dict:
+        """For a movie that's already requested on the normal profile and still in theaters (not out on
+        digital or disc), with nothing on the server or downloading: move it to Early Release so a cam copy
+        comes now (worse picture and sound), replaced by a proper copy after the digital release. Only when
+        the person chose that. First call without confirm; check they want a cam copy now; then call again
+        with confirm=true. asked_by: their Discord name. Never for anything else."""
+        return run("switch_to_early_release", {"title": title, "year": year, "confirm": confirm, "asked_by": asked_by},
+                   lambda: fixes.switch_to_early_release(clients, title[:200], year, confirm, limits.once_per,
+                                                         asked_by[:200], sleep=sleep))
+
+    @mcp.tool
     def subtitle_search(title: str, year: int | None = None) -> dict:
         """Search for missing subtitles for a movie, or for every episode of a show that's on the server,
         and say what's still missing afterwards. Once per title per 30 minutes."""
@@ -202,20 +216,22 @@ def create_app(cfg: Config | None = None, clients: Clients | None = None, probe=
     @mcp.tool
     def request_title(title: str, year: int | None = None, media_type: str | None = None,
                       seasons: list[int] | None = None, early_release: bool = False, confirm: bool = False,
-                      asked_by: str = "", tmdb_id: int | None = None) -> dict:
+                      asked_by: str = "", tmdb_id: int | None = None, asked_by_id: str = "") -> dict:
         """Request a movie or show in Seerr the normal way, under your own account (Kerrigan): approved
         automatically, then Radarr/Sonarr search and it downloads like any request. For a show, give the
-        seasons they'll watch. early_release=true only for a movie that's in theaters and not yet out on
-        digital or disc (camera copies first, a proper copy later). Refused if it's already requested or
-        on the server, or if your weekly limit is used up. First call without confirm to see exactly what
-        would be requested; confirm with the person; then call again with confirm=true. asked_by: the
-        person's Discord name (logged for the admin). If several titles match, it lists them with a tmdb_id:
-        ask which, then pass that tmdb_id."""
+        seasons they'll watch. For a movie the dry run gives its release stage and advice: in theaters,
+        ask whether they want early_release=true (a cam copy now, a proper copy later) or to wait.
+        Refused if it's already requested or on the server, or if your weekly limit is used up. First call
+        without confirm to see exactly what would be requested; confirm with the person; then call again
+        with confirm=true. asked_by: the person's Discord name; asked_by_id: their Discord user ID (the
+        sender id in the message's metadata), so the update when it's ready can mention them. If several
+        titles match, it lists them with a tmdb_id: ask which, then pass that tmdb_id."""
         args = {"title": title, "year": year, "media_type": media_type, "seasons": seasons,
-                "early_release": early_release, "confirm": confirm, "asked_by": asked_by, "tmdb_id": tmdb_id}
+                "early_release": early_release, "confirm": confirm, "asked_by": asked_by, "tmdb_id": tmdb_id,
+                "asked_by_id": asked_by_id}
         return run("request_title", args, lambda: fixes.request_title(
             clients, title[:200], year, media_type, (seasons or [])[:50], early_release, confirm, asked_by[:200],
-            tmdb_id))
+            tmdb_id, asked_by_id=str(asked_by_id)[:30]))
 
     @mcp.tool
     def restart_service(service: str, confirm: bool = False) -> dict:

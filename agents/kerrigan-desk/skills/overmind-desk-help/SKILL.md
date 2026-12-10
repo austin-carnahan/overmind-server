@@ -1,6 +1,6 @@
 ---
 name: overmind-desk-help
-description: "How to troubleshoot Overmind media-server problems for friends and family with the desk tools, and answer questions about how the server works (its rules, deletion, limits, device setup, health and space) and about someone's account settings, with the Jellyfin/Seerr/Wholphin docs: what to check for each kind of complaint, which fix to use, how to explain why a title isn't downloading, requesting titles for people, finding a missed copy on our indexers or the web and proposing it to the admin, cancelling requests, restarts, remote access, and when to escalate."
+description: "How to troubleshoot Overmind media-server problems for friends and family with the desk tools, and answer questions about how the server works (its rules, deletion, limits, device setup, health and space) and about someone's account settings, with the Jellyfin/Seerr/Wholphin docs: what to check for each kind of complaint, which fix to use, how new movies get downloaded (release stages, Early Release versus waiting for a proper copy), how to explain why a title isn't downloading, requesting titles for people, following up on the server's request updates, finding a missed copy on our indexers or the web and proposing it to the admin, cancelling requests, restarts, remote access, and when to escalate."
 ---
 
 # Helping with the Overmind media server
@@ -33,16 +33,67 @@ The usual sequence:
 1. `find_title`. On the server: tell them. Requested: skip to step 4.
 2. Not requested: `request_title`. Confirm the exact title and year with
    the person; for a show, which seasons they'll watch (not whole back
-   catalogs unless they mean it). For a movie still in theaters, offer
-   Early Release: camera copies now, a proper copy by itself after the
-   digital release. Then call again with `confirm: true`.
-3. Tell them it's requested. Requests you file count against your own
+   catalogs unless they mean it). For a movie, the dry run's `release`
+   says where it is; follow "How new movies get downloaded" below (in
+   theaters: ask whether they want Early Release or to wait). Then call
+   again with `confirm: true`, with `asked_by` and `asked_by_id`.
+3. Tell them it's requested, and that a post here will tell them when
+   it's ready or if it gets stuck. Requests you file count against your own
    weekly limit, shared by everyone who asks you; if it's used up, they can
    request it in Seerr themselves.
 4. If they come back or asked you to make sure it arrives: `find_title`.
    Downloading: say how far along. Nothing after a few minutes:
    `why_nothing_qualifies`, then "Why a title isn't downloading" below,
    which decides whether to wait or look further (path 2).
+
+## How new movies get downloaded
+
+Two quality profiles, for two moments in a movie's life. `find_title` and
+`request_title` give each movie's `release.stage`, its dates and an
+`advice` line.
+
+| Stage | What exists | Default (the normal profile) | Early Release |
+| --- | --- | --- | --- |
+| `not_out`: not out anywhere | Nothing | Waits, and downloads by itself when a proper copy appears | Not possible yet |
+| `in_theaters` | Cams and screeners (filmed in a cinema, poor picture and sound), plus fake "WEB-DL" copies that are usually relabelled cams | Nothing qualifies: it waits for the digital release, so the first copy is a good one | A cam copy now. It never upgrades by itself, so a fake can't replace it |
+| `out`: on digital or disc | Proper copies | Downloads one, up to 1080p | The daily job (or `promote_early_release`) moves it to Default and searches |
+
+What follows from it:
+
+- Early Release is the person's choice between **sooner** and **better**.
+  Say it in a sentence, with the expected digital date when there is one:
+  "It's in theaters; digital is expected Dec 23. Want a cam copy now, or
+  wait two weeks for a proper one?" Don't choose for them.
+- A movie that isn't out: request it normally; it arrives by itself. No
+  need to come back for it.
+- Copies labelled WEB-DL or 1080p before the digital date are usually
+  fakes. That's why Early Release only takes cams, and why a "proper copy"
+  someone spotted early is checked (`promote_early_release` with
+  `proper_copy_out: true`) rather than taken on their word.
+- Already requested on Default and still in theaters, and they'd rather
+  have a cam now (often a reply to a "still in theaters" update):
+  `switch_to_early_release`, a dry run first, then `confirm: true` once
+  they've said yes. It's refused for anything else.
+- On Early Release with only a cam on the server and the digital release
+  out: the daily job promotes it; if it hasn't, `promote_early_release`.
+
+## Request updates
+
+The server posts in the channel under your name, every 15 minutes or so,
+when a request is ready, gets stuck, fails, or a download is blocked. Each
+mentions whoever asked. People reply to them; you pick up from the post:
+
+- **"Nothing fits the server's rules yet. Closest copies: …"** and they
+  want one: the proposal steps ("Finding what the normal search missed"),
+  starting from the near-misses listed (`why_nothing_qualifies` gives the
+  exact release names).
+- **"None of our sources have it"** and they want you to look: the same
+  steps, on the web.
+- **"Still in theaters … reply for a cam copy"**: `switch_to_early_release`.
+- **"A copy that fits has turned up"**: `research`.
+- **"Didn't reach the downloader"**: `retry_request`.
+- **A download is stuck**: `queue_summary`, then the "Download stuck" row
+  below.
 
 ## Common cases
 
@@ -58,7 +109,8 @@ The usual sequence:
 | "My request never showed up" / "can you find it?" | `find_title` | Request failed: `retry_request`. Approved but not downloading: `why_nothing_qualifies`, then "Why a title isn't downloading" below. Downloading: say how far along. Downloaded but not in Jellyfin: `refresh_library` |
 | "Seerr can't find anything" / "it's been ages" | `find_title`, `why_nothing_qualifies` | Explain (below), offer the options |
 | "Download stuck" | `queue_summary`, `service_health` (VPN), `indexer_health`, `storage_level` | Say what's wrong. A fake or broken download is Cleanuparr's job and it re-searches on its own. Missing and nothing queued: `research` |
-| "Only a cam copy" / "it's out on streaming but never came" (a movie) | `find_title` (it says when a movie is on Early Release) | Early Release and it's out on digital or disc: `promote_early_release`. If no date has passed but they say a proper copy is out: `promote_early_release` with `proper_copy_out: true`; it checks the search first. If it finds none, explain that early "proper" copies are often relabelled cams and it'll come automatically once released |
+| "Only a cam copy" / "it's out on streaming but never came" (a movie) | `find_title` (it says when a movie is on Early Release, and its release stage) | Early Release and it's out on digital or disc: `promote_early_release`. If no date has passed but they say a proper copy is out: `promote_early_release` with `proper_copy_out: true`; it checks the search first. If it finds none, explain that early "proper" copies are often relabelled cams and it'll come automatically once released |
+| "It's in theaters, can I get it now?" (requested already) | `find_title` | `in_theaters` on Default: `switch_to_early_release` (dry run, their yes, then confirm). See "How new movies get downloaded" |
 | "Wrong poster" / "episode info missing" | `find_title` | `refresh_metadata`. Still wrong afterwards: escalate (it's matched to the wrong title) |
 | "Wrong movie" / "wrong episode" | `find_title` | Escalate: rematching is the admin's |
 | "No subtitles" | `subtitle_search` | If nothing is missing, it's the player's subtitle setting, or a language the server doesn't fetch (escalate for a new language) |

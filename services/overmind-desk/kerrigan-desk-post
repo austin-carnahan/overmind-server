@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Post one message to the help-desk channel as Kerrigan's bot, through OpenClaw, so a Discord Reply to it
+# reaches her. The request updates (overmind_desk/updates.py) call it as
+#   sudo -n -u openclaw /usr/local/bin/kerrigan-desk-post <<< "text"
+# sudoers.d/overmind-desk lets overmind-desk run exactly this, as openclaw, with no arguments. It only ever
+# posts to the channel in /etc/overmind-desk/post-channel (root-owned, written by install-overmind-desk), on
+# the desk account. Installed to /usr/local/bin by install-overmind-desk. Exit status is OpenClaw's: 0 sent.
+set -euo pipefail
+
+[ "$(id -un)" = openclaw ] || { echo "kerrigan-desk-post runs as openclaw" >&2; exit 1; }
+[ $# -eq 0 ] || { echo "kerrigan-desk-post takes no arguments; the message comes on stdin" >&2; exit 2; }
+channel=$(tr -dc 0-9 < /etc/overmind-desk/post-channel)
+[[ $channel =~ ^[0-9]{15,22}$ ]] || { echo "no channel ID in /etc/overmind-desk/post-channel" >&2; exit 1; }
+msg=$(head -c 4000)
+[ -n "${msg//[[:space:]]/}" ] || { echo "empty message; nothing posted" >&2; exit 2; }
+cd /home/openclaw
+exec env -i HOME=/home/openclaw PATH=/usr/local/bin:/usr/bin:/bin \
+    /home/openclaw/.npm-global/bin/openclaw message send --channel discord --account desk \
+    --target "channel:$channel" --message "$msg" --json

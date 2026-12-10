@@ -27,7 +27,7 @@ Diagnosis (`tools.py`):
 | Tool | What it does |
 | --- | --- |
 | `service_health` | Jellyfin, Seerr, Sonarr, Radarr, Prowlarr, Bazarr, Transmission, Cleanuparr: working / has problems / not answering / stopped, plus whether the VPN is connected. Health checks in `IGNORED_HEALTH` (`services.py`) are skipped: Prowlarr's indexer-proxy check, because the Cloudflare solver is idle |
-| `find_title` | Up to three matches: Seerr state and requests, whether Sonarr/Radarr have it, episodes on the server, current downloads, in Jellyfin |
+| `find_title` | Up to three matches: Seerr state and requests, whether Sonarr/Radarr have it, episodes on the server, current downloads, in Jellyfin; for a movie not yet on the server, its release stage (`release.py`: not out, in theaters, out; dates US first; a theatrical release over 180 days ago counts as out) with advice |
 | `queue_summary` | Everything downloading or waiting to import, with progress and problem messages |
 | `server_snapshot` | The server's state in one look: downloading now (progress, time left), new on the server in the last 14 days (Jellyfin, movies and shows with new-episode counts), requested and waiting for a copy (Radarr/Sonarr monitored and missing, newest 10 and a count), library counts, and space. A section whose service is down is listed in `errors`; the rest still answer |
 | `why_nothing_qualifies` | A live release search for a title (a show's first incomplete season by default), with rejections grouped by reason and the profile's size limit in GB. Once per title per 30 minutes |
@@ -40,7 +40,7 @@ Diagnosis (`tools.py`):
 | `discover_titles` | TMDB discovery through Seerr: keyword (resolved to TMDB keyword ids), genre, years, minimum votes, sort; 20 titles with tmdb_id and whether they're on the server |
 | `more_like` | TMDB recommendations and similar titles for one title |
 | `scores` | Rotten Tomatoes critics/audience/Certified Fresh and a plain reception line (who loved it; audiences far above critics), IMDb, runtime, on-server, and the link to post (RT page, else IMDb); takes tmdb_ids or {title, year} for up to 10 titles |
-| `fresh_picks` | Fresh Friday candidates: movies out at home in the last 14 days and new shows with good scores, plus deep cuts (15+ years old, 100-4,000 TMDB votes, good scores) from the new picks' recommendations or the "cult film" keyword; skips titles in `fresh.json`. Once per 30 minutes |
+| `fresh_picks` | Fresh Friday candidates: movies out at home in the last 14 days and new shows with good scores, plus deep cuts (15+ years old, 100-4,000 TMDB votes, good scores) from the new picks' recommendations, the movies requested this week, or the "cult film" keyword; skips titles in `fresh.json` and anything requested or on the server. Also `requested_this_week`, by title only. Once per 30 minutes |
 | `fresh_posted` | Records posted tmdb_ids in `/var/lib/overmind/desk/fresh.json` for 26 weeks |
 | `escalate` | Appends to `/var/lib/overmind/desk/escalations.jsonl` |
 
@@ -54,11 +54,12 @@ a reason); `"escalate": true` means the design says to pass it on.
 | `refresh_metadata` | Re-fetch one Jellyfin item's details and images (never a rematch) | Once per item per 15 min |
 | `research` | Arr search for a monitored, missing movie, season or show; reports the search result and any download it started | Once per title per 30 min |
 | `promote_early_release` | Moves a monitored movie from Early Release to Default, then searches: once a digital or disc date has passed, or with `proper_copy_out=true` only if a live search shows a copy Default accepts. Never the other way | Once per movie per 30 min, shared with `research` |
+| `switch_to_early_release` | Two-step. The one move onto Early Release: a requested, monitored movie on Default that's in theaters (not on digital or disc), with no file and nothing downloading; then searches. Logged to `requests.jsonl` | Once per movie per 30 min, shared with `research` |
 | `propose_download` | Files a download proposal for a requested title: a copy from `why_nothing_qualifies`' `candidates`, or a web magnet or .torrent link with its page. Downloads nothing; the operator approves on the server | One pending per title, 20 in total |
 | `proposal_status` | Whether a title's proposal is waiting, approved or declined (with the reason) | — |
 | `subtitle_search` | Bazarr search-missing for a movie or a whole show; skipped if nothing is missing; reports what's still missing | Once per title per 30 min |
 | `retry_request` | Seerr retry of a *failed* request; reports its new state | Once per request per hour |
-| `request_title` | Two-step. A normal Seerr request under Kerrigan's own Seerr account (Seerr's `userId`), approved at once; Radarr/Sonarr search as usual. One exact match or it asks which; shows need named seasons (ones already requested or on the server are dropped); Early Release only for a movie in theaters and not yet on digital or disc. Her account's limit (20 movies, 10 seasons a week) applies. Logs who asked to `requests.jsonl` | — |
+| `request_title` | Two-step. A normal Seerr request under Kerrigan's own Seerr account (Seerr's `userId`), approved at once; Radarr/Sonarr search as usual. One exact match or it asks which; shows need named seasons (ones already requested or on the server are dropped); Early Release only for a movie in theaters and not yet on digital or disc; a movie's dry run includes its release stage and advice. Her account's limit (20 movies, 10 seasons a week) applies. Logs who asked (`asked_by`, and `asked_by_id`, their Discord ID, for the request updates) with the Seerr request id to `requests.jsonl` | — |
 | `cancel_request` | Two-step (preview, then `confirm=true`). Refused while downloading or with any file on the server. Unmonitors in the Arr, then deletes the Seerr request(s); never touches files | — |
 | `restart_service` | Two-step. Jellyfin, Seerr, Sonarr, Radarr, Prowlarr or Bazarr, only when broken (container not running/unhealthy, or its functional check fails); waits for it to work again | 1/service/hour, 2/day, a second failure the same day is escalated; history in `restarts.jsonl` survives restarts of the desk |
 
@@ -76,6 +77,46 @@ the Arr (`POST release`, its "download anyway"); a web link is pushed
 (`POST release/push`) and grabbed if the Arr accepts it. `--force` adds a
 refused link to Transmission with the Arr's download-client label, so the
 Arr still sees and imports it. Nothing in the MCP tools adds torrents.
+
+## Request updates
+
+`overmind-desk-updates.timer` runs `python -m overmind_desk.updates --apply`
+every 15 minutes ([design](../../design-notes/kerrigan-discord-desk.md#3-request-updates-in-the-channel)).
+It reads Seerr's newest 100 requests (any requester, last 60 days) and
+posts in the channel, as Kerrigan's bot, when one is:
+
+- **ready:** the movie, or every requested season, is on the server;
+- **Early Release:** a cam copy arrived (with the expected digital date),
+  later the proper copy replaced it;
+- **failed:** Seerr couldn't hand it to Radarr/Sonarr;
+- **blocked:** a download can't be imported or failed;
+- **stuck,** six hours after the request with nothing on the server or
+  downloading: its release stage (not out; in theaters, with a cam copy on
+  offer; no cam yet), or for a released title the closest copies our
+  indexers turned down and why (no 4K or Remux), or "none of our sources
+  have it". Checked again every 3 days; a new post only when the stage
+  changes or new near-misses turn up. Indexer searches stop 14 days after
+  the first, and at most 2 run per pass.
+
+At most 8 posts a run. The first run (no `updates.json`) records every
+request and posts nothing, except that requests from the last 3 days keep
+their stuck checks.
+
+Mentions: Kerrigan's requests use `asked_by_id` from `requests.jsonl`
+(older entries: the name, no mention); Seerr requests use the Discord ID the
+person set in Seerr (Profile › Notifications › Discord), else their Seerr
+name.
+
+Posting: `sudo -n -u openclaw /usr/local/bin/kerrigan-desk-post` with the
+text on stdin. The wrapper ([kerrigan-desk-post](kerrigan-desk-post))
+posts only to the channel in `/etc/overmind-desk/post-channel`, on the desk
+account, with `openclaw message send`; sudoers allows exactly that command,
+no arguments. A failed post is retried next run. The unit has no
+`NoNewPrivileges` (sudo) or `ProtectHome` (the OpenClaw CLI lives in
+`/home/openclaw`).
+
+State: `/var/lib/overmind/desk/updates.json`. Delete it to start over (the
+next run is a first run).
 
 ## The pinned start-here post
 
@@ -145,6 +186,8 @@ overmind-desk decline <id> [reason]    # Kerrigan can pass the reason on
 overmind-desk guide [--print|--apply]  # pinned post: what would change / show it / update it now
 overmind-desk requests [--days N]      # what Kerrigan requested, and who asked
 overmind-desk requests account [--apply]  # make her Seerr account / set its limit (once, at install)
+overmind-desk updates [--apply]        # request updates the next run would post (or post them now)
+journalctl -t overmind-desk-updates    # what the update runs posted
 journalctl -t overmind-desk            # every tool call: name, arguments, outcome, time
 ```
 
@@ -154,7 +197,11 @@ journalctl -t overmind-desk            # every tool call: name, arguments, outco
 - `overmind-desk requests account` → "Seerr user Kerrigan (id N) is set up".
 - `overmind-desk guide` → "the pinned post is up to date";
   `systemctl list-timers overmind-desk-guide.timer` shows the next run.
-- `sudo -l -U overmind-desk` lists eight `status` and six `restart` commands;
+- `overmind-desk updates` lists what the next run would post (or "nothing to
+  post"); `systemctl list-timers overmind-desk-updates.timer` shows the
+  next run.
+- `sudo -l -U overmind-desk` lists eight `status` and six `restart` commands,
+  and `kerrigan-desk-post ""` as openclaw;
   `sudo -n -l -U overmind-desk /usr/local/sbin/overmind-svc restart gluetun`
   exits non-zero (refused), as do `stop` and any other name.
 - A live smoke test: call each read tool with an MCP client (for example
@@ -171,9 +218,10 @@ cd services/overmind-desk && python -m unittest discover -s tests -v
 ## Rollback
 
 ```bash
-sudo systemctl disable --now overmind-desk overmind-desk-guide.timer
+sudo systemctl disable --now overmind-desk overmind-desk-guide.timer overmind-desk-updates.timer
 sudo rm -f /etc/systemd/system/overmind-desk.service /etc/systemd/system/overmind-desk-guide.* \
-    /etc/sudoers.d/overmind-desk /usr/local/bin/overmind-desk
+    /etc/systemd/system/overmind-desk-updates.* /etc/sudoers.d/overmind-desk /usr/local/bin/overmind-desk \
+    /usr/local/bin/kerrigan-desk-post /etc/overmind-desk/post-channel
 sudo rm -rf /opt/overmind-desk
 ```
 

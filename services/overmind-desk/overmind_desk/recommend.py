@@ -260,6 +260,32 @@ def _good(s: dict, rt_min: int, tmdb_min: float, tmdb_rating) -> bool:
     return (tmdb_rating or 0) >= tmdb_min
 
 
+def requested_this_week(c: Clients, today: dt.date) -> list:
+    """Every title requested in Seerr in the last 7 days (newest first), by title only, never by who."""
+    since = (today - dt.timedelta(days=7)).isoformat()
+    seen, wanted = set(), []
+    try:
+        requests = c.seerr_requests(50)
+    except ServiceError:
+        return []
+    for q in requests:
+        m = q.get("media") or {}
+        kind = q.get("type") or m.get("mediaType")
+        if (q.get("createdAt") or "")[:10] < since or q.get("status") == 3 or kind not in ("movie", "tv"):
+            continue
+        if m.get("tmdbId") and (kind, m["tmdbId"]) not in seen:
+            seen.add((kind, m["tmdbId"]))
+            wanted.append((kind, m["tmdbId"]))
+    def details_of(x):
+        try:
+            return c.seerr_details(*x)
+        except ServiceError:
+            return {}
+    details = _pmap(details_of, wanted[:20])
+    return [{"title": d.get("title") or d.get("name"), "year": (d.get("releaseDate") or d.get("firstAirDate") or "")[:4],
+             "media_type": kind, "tmdb_id": tmdb} for (kind, tmdb), d in zip(wanted[:20], details) if d]
+
+
 def fresh_picks(c: Clients, today: dt.date | None = None) -> dict:
     today = today or dt.date.today()
     since = today - dt.timedelta(days=NEW_DAYS)
@@ -286,35 +312,43 @@ def fresh_picks(c: Clients, today: dt.date | None = None) -> dict:
             for r, s in zip(shows[:12], show_scores) if _good(s, 85, 7.5, r.get("voteAverage"))]
     new.sort(key=lambda s: -(s.get("rt_critics") or (s.get("imdb") or 0) * 10))
 
-    # Deep cuts: older, known-but-not-famous titles TMDB links to this week's best new movies, plus a
-    # cult wildcard that rotates by week.
+    # Deep cuts: older, known-but-not-famous titles TMDB links to this week's best new movies and to the
+    # movies people requested this week, plus a cult wildcard that rotates by week. Nothing already
+    # requested or on the server.
     old_enough = str(today.year - DEEP_CUT_AGE)
     lo, hi = DEEP_CUT_VOTES
-    cands, seen = [], {str(s["tmdb_id"]) for s in new}
-    for anchor in [s for s in new if s["type"] == "movie"][:4]:
-        for r in c.seerr_get(f"/movie/{anchor['tmdb_id']}/recommendations", page=1).get("results") or []:
+    requested = requested_this_week(c, today)
+    cands, seen = [], {str(s["tmdb_id"]) for s in new} | {str(q["tmdb_id"]) for q in requested}
+    anchors = [(s["tmdb_id"], f"if you like {s['title']}") for s in new if s["type"] == "movie"][:4]
+    anchors += [(q["tmdb_id"], f"since {q['title']} was requested this week")
+                for q in requested if q["media_type"] == "movie"][:4]
+    for tmdb_id, why in anchors:
+        for r in c.seerr_get(f"/movie/{tmdb_id}/recommendations", page=1).get("results") or []:
             if (fresh(r) and str(r["id"]) not in seen and _year(r) and _year(r) <= old_enough
                     and lo <= (r.get("voteCount") or 0) <= hi and (r.get("voteAverage") or 0) >= 7.0
-                    and (r.get("mediaInfo") or {}).get("status") not in (4, 5)):
+                    and (r.get("mediaInfo") or {}).get("status") not in (2, 3, 4, 5)):
                 seen.add(str(r["id"]))
-                cands.append((r, f"if you like {anchor['title']}"))
+                cands.append((r, why))
     cult = _keyword_ids(c, "cult film")
     if cult:
         week = today.isocalendar()[1]
         for r in c.seerr_get("/discover/movies", keywords=cult[0], sortBy="vote_average.desc", voteCountGte=lo,
                              voteCountLte=hi, page=week % 5 + 1).get("results") or []:
             if (fresh(r) and str(r["id"]) not in seen and _year(r) and _year(r) <= old_enough
-                    and (r.get("mediaInfo") or {}).get("status") not in (4, 5)):
+                    and (r.get("mediaInfo") or {}).get("status") not in (2, 3, 4, 5)):
                 seen.add(str(r["id"]))
                 cands.append((r, "a cult favourite"))
-    cands = cands[:16]
+    cands = cands[:20]
     cut_scores = _pmap(lambda x: score(c, x[0]["id"], "movie"), cands)
     deep = [{**s, "why": why, "about": _item(r)["about"]} for (r, why), s in zip(cands, cut_scores)
             if _good(s, 85, 7.4, r.get("voteAverage"))]
-    return {"new": mark_downloads(c, new[:10]), "deep_cuts": mark_downloads(c, deep[:8]),
+    return {"new": mark_downloads(c, new[:10]), "deep_cuts": mark_downloads(c, deep[:10]),
+            "requested_this_week": [f"{q['title']} ({q['year']})".replace(" ()", "") for q in requested],
             "skipped_already_posted": len(posted),
-            "note": "Pick 3 new and 1-2 deep cuts by your taste, post them with their links, then call "
-                    "fresh_posted with the tmdb_ids you posted."}
+            "note": "Pick 3 new and 1-2 deep cuts by your taste (at least one tied to this week's requests when "
+                    "a good one is there), post them with their links, then call fresh_posted with the tmdb_ids "
+                    "you posted. Always post: in a thin week, fewer new picks and more deep cuts. Never offer a "
+                    "title from requested_this_week: it's already on its way."}
 
 
 def fresh_posted(c: Clients, tmdb_ids: list, today: dt.date | None = None) -> dict:

@@ -1,7 +1,9 @@
 # Kerrigan on Discord — the help desk
 
-**Status:** PROPOSED — see [status legend](README.md#status-legend); one
-permission set agreed 2026-12-05, nothing built yet.
+**Status:** PARTIAL — see [status legend](README.md#status-legend); live in
+the channel since 2026-12-05. The 2026-12-09 changes (replies, DMs, request
+updates, release stages) are in
+[Conversations, DMs and request updates](#conversations-dms-and-request-updates-2026-12-09).
 
 ## Goal
 
@@ -20,11 +22,12 @@ in the private OpenClaw UI with the full Kerrigan (`main`).
 ```text
 Discord server
  └─ #overmind (the only channel the bot reads; "Overmind users" role)
-     ├─ Cleanuparr webhook ──┐  readable as context,
-     ├─ Seerr webhook (later)┘  never start a turn
-     └─ people: "@Kerrigan my show won't play"
+     ├─ Cleanuparr webhook      readable as context, never starts a turn
+     ├─ request updates (posted as the bot by overmind-desk-updates)
+     └─ people: "@Kerrigan my show won't play", or Reply to her
               │
      bot account "desk" ──binding──▶ agent kerrigan-desk
+       └─ DMs ──binding (direct)──▶ agent kerrigan-dm (read-only tools)
                                       persona: Kerrigan
                                       tools: desk__* only
                                       no exec, fs, web, sessions
@@ -118,8 +121,12 @@ Common cases she should handle well:
 - One guild, one channel (`groupPolicy: "allowlist"`). Threads under that
   channel are fine and inherit its settings.
 - Only members with the "Overmind users" role. Mention required, including
-  in threads.
-- DMs and group DMs disabled.
+  in threads. Discord's **Reply** to one of her messages counts as a
+  mention (OpenClaw's implicit reply-to-bot), so a back-and-forth doesn't
+  need "@Kerrigan" each time.
+- DMs from anyone who can see the channel, answered by a separate,
+  read-only agent (`kerrigan-dm`, since 2026-12-09:
+  [DMs](#2-dms-talk-and-look-ups-no-changes)). Group DMs disabled.
 - Bot and webhook messages never start a turn (`allowBots: false`). They stay
   readable as context.
 - She doesn't know which Discord member is which Jellyfin or Seerr user, and
@@ -282,7 +289,9 @@ reused in every answer.
   recommendations for the week's new picks or from TMDB's "cult film"
   keyword, rotating weekly. She posts 3 new and 1-2 deep cuts, then
   `fresh_posted` records them in `fresh.json` so nothing repeats for 26
-  weeks. People reply "@Kerrigan get 1 and 4"; that's `request_title`.
+  weeks. People reply to the post with "get 1 and 4"; that's `request_title`.
+  Since 2026-12-09 the week's requests feed it too
+  ([below](#fresh-friday-and-the-weeks-requests)).
 - **Skills need `read`.** OpenClaw loads a skill by having the agent read
   its `SKILL.md`, and she had no file tools, so until 2026-12-06 she never
   saw her help skill either. She now has `read` only, limited to her
@@ -407,7 +416,9 @@ lower quality makes the Pi transcode, so it's a stopgap, not a fix.
   details, the VPN region or exit IP, or raw logs.
 - Reveal anyone's requests, watch history or devices. She can say a title
   "was requested"; she doesn't say by whom. Account settings are limited to
-  what `account_check` returns.
+  what `account_check` returns. (The [request updates](#3-request-updates-in-the-channel)
+  mention the person who asked, so they're notified; that's the only place
+  a requester is named, and it's the server's post, not hers.)
 - Change anything about a person's account: lockouts, passwords, new
   accounts, access, preferences. These are escalated, or for preferences
   she walks the person through changing them, using the official Jellyfin,
@@ -421,8 +432,10 @@ lower quality makes the Pi transcode, so it's a stopgap, not a fix.
   account; a copy the Arr rejected or never saw only downloads through a
   proposal the admin approves on the server.
 - Change settings in any service, including quality profiles, size limits
-  and request limits (the one exception is promoting a movie from Early
-  Release to Default, [above](#early-release-promotion)), or anything about network, VPN, DNS or remote access.
+  and request limits (the exceptions are promoting a movie from Early
+  Release to Default, [above](#early-release-promotion), and moving a
+  requested movie that's in theaters onto Early Release,
+  [below](#4-release-stages-and-early-release)), or anything about network, VPN, DNS or remote access.
   She can check remote access; she can't change it.
 - Restart gluetun or Transmission (restarting gluetun restarts Transmission
   and touches the VPN boundary), or Cleanuparr, Maintainerr, Pi-hole, Caddy,
@@ -539,16 +552,168 @@ Developer Portal: Message Content and Server Members intents on. Invite
 scopes `bot` and `applications.commands`. Permissions: View Channels, Send
 Messages, Send Messages in Threads, Read Message History, Embed Links.
 
+## Conversations, DMs and request updates (2026-12-09)
+
+Agreed with the admin on 2026-12-09, after the first days of use: people
+use Kerrigan more than Seerr, a back-and-forth needed "@Kerrigan" on every
+line, recommendation chat belongs in DMs, and nobody heard when a request
+arrived or got stuck.
+
+### 1. Replies instead of @Kerrigan
+
+Discord's **Reply** on one of her messages already counts as mentioning
+her: OpenClaw treats a reply to the bot as an implicit mention on Discord,
+and that can't be switched off. Nothing to configure; the pinned post and
+her replies tell people to use Reply for a follow-up.
+
+Considered and held back: turning the mention requirement off and putting
+her in OpenClaw's listening mode (`unmentionedInbound: "room_event"`, with
+`visibleReplies: "message_tool"`), where she reads everything and speaks
+when she decides a message is for her. Every message in the channel would
+be a model run, and she'd sometimes cut into people talking to each other.
+Try it only if Reply turns out to be too clunky.
+
+### 2. DMs: talk and look-ups, no changes
+
+- **Who:** anyone who can currently see the media-server channel. A
+  `discord.channelAudience` access group checks Discord's own permissions
+  at message time (the Server Members intent is already on), so there's no
+  list to keep. `dmPolicy: "allowlist"` with that group, on the desk
+  account only.
+- **Which agent:** a binding on `peer.kind: "direct"` routes DMs to a
+  second agent, `kerrigan-dm`. Same model, persona and skills; its tools
+  are the desk's read-only ones (lookups, diagnosis, `server_guide`,
+  `account_check`, recommendations, `proposal_status`, `escalate`) plus web
+  search and fetch. Requests, cancellations, proposals, Early Release
+  changes, restarts and every other fix are left out of its allow list and
+  denied by name as well. The boundary is the tool list, not the prompt:
+  "go ahead and download that" in a DM gets "ask in the channel", because
+  she has no tool that could do it. Keeping fixes channel-only too means
+  every change to the server happens where the admin can see it.
+- **Separate conversations:** OpenClaw's default DM scope folds every DM
+  into one session. The binding sets `dmScope: "per-account-channel-peer"`,
+  so each person's DMs are their own conversation.
+- **Fresh Friday's "get 1 and 4"** still happens in the channel.
+
+### 3. Request updates in the channel
+
+A timer on the host (`overmind-desk-updates`, every 15 minutes) watches
+Seerr's requests, whether they were made in Seerr or by Kerrigan, and
+posts in the channel when something changes. No model runs: the text is
+written by the desk's code.
+
+- **What gets a post:**
+  - **Ready:** the movie, or every requested season of a show, is on the
+    server.
+  - **Early Release:** one post when the cam copy arrives (with the
+    expected digital date), another when the proper copy replaces it.
+  - **Failed:** Seerr couldn't hand the request to Radarr/Sonarr.
+  - **Blocked:** a download that can't be imported or failed.
+  - **Stuck** (approved, nothing on the server or downloading, six hours
+    after the request): what stage the release is at and what happens
+    next. Not out yet, or in theaters on Default: it downloads by itself
+    once it's out (and for a movie in theaters, reply for a cam copy
+    now). Out, but nothing fits the rules: the closest copies our own
+    indexers found and why each was turned down, ending "reply if you
+    want Kerrigan to propose one". The admin still approves any proposal.
+    A stuck title is checked again every three days, with a new post only
+    when its stage changes or new near-misses turn up; indexer searches
+    stop two weeks after the first. Searching the wider web stays
+    Kerrigan's, when someone replies.
+- **As the bot, so Reply works.** Posts go through OpenClaw's `message send`
+  on the desk account, so replying to an update is a reply to the bot and
+  starts her turn with the update in view. The desk runs as its own user
+  and the Gateway as `openclaw`, so a root-owned wrapper,
+  `/usr/local/bin/kerrigan-desk-post`, takes the message on stdin and posts
+  it to the one channel named in `/etc/overmind-desk/post-channel`; the
+  desk's sudoers line allows exactly that wrapper, with no arguments, as
+  `openclaw`. Text is capped at Discord's 2,000 characters and redacted
+  like every tool result.
+- **Who gets mentioned:**
+  - Requests Kerrigan filed: `request_title` now takes `asked_by_id`, the
+    sender's Discord ID from the message's metadata, and logs it with the
+    Seerr request id. Older entries have only a username: named, not
+    mentioned.
+  - Requests made in Seerr: the Discord ID each person can set in Seerr
+    (Profile › Notifications › Discord). Not set: the post names their
+    Seerr user instead.
+- **No flood at start:** the first run records the state of every existing
+  request and posts nothing. Stuck checks still apply to requests made in
+  the last three days. At most 8 posts per run; the rest wait for the next.
+- **State:** `/var/lib/overmind/desk/updates.json` (what's been posted for
+  each request). Delete it to start over: the next run is a first run again.
+- **Seerr's own Discord notifications stay off:** the desk's posts cover
+  them, and a reply to a webhook post wouldn't reach Kerrigan.
+
+### 4. Release stages and Early Release
+
+Early Release existed (`request_title`'s `early_release`) but depended on
+her noticing that a film was still in theaters; it was never used. Now the
+desk works the stage out from TMDb's release dates (through Seerr) and
+hands it to her:
+
+| Stage | Meaning |
+| --- | --- |
+| `not_out` | No theatrical, digital or disc release anywhere yet |
+| `in_theaters` | Released in theaters somewhere, not yet on digital or disc |
+| `out` | Out on digital or disc somewhere: a proper copy exists. Also a theatrical release more than 180 days ago, since many older films have no digital date in TMDb |
+
+`find_title` and `request_title`'s dry run include the stage, the
+theatrical date and the digital date (passed or expected, US first), and a
+one-line `advice`. For a movie in theaters she offers the choice; for one
+that isn't out she says it'll download by itself once it is.
+
+New tool, `switch_to_early_release`: for a movie that's already requested
+on Default (in Seerr, or by her without the option), in theaters, not on
+digital or disc, with no file and nothing downloading. A dry run, then
+`confirm: true` after the person says yes; it moves the movie to Early
+Release and searches. Narrow on purpose: a general "change profile" tool
+could pull cams in for anything, which is why one was never added. The
+daily promotion job moves it back to Default once a digital or disc date
+passes.
+
+### 5. How new movies get downloaded, in her skill
+
+Her skill had scattered rules ("offer Early Release in theaters", "cams
+show as not wanted"). It now explains the life of a new movie, so she can
+reason about cases the rules don't name:
+
+| Stage | What exists | Default profile | Early Release |
+| --- | --- | --- | --- |
+| Not out | Nothing | Waits; downloads by itself when a proper copy appears | Not offered |
+| In theaters | Cams, screeners, and fake "WEB-DL" copies (usually relabelled cams) | Nothing qualifies; waits for the digital release, so the first copy is a good one | A cam copy now, worse picture and sound; never upgrades by itself, so a fake can't replace it |
+| Out on digital or disc | Proper copies | A proper copy up to 1080p | The daily job (or `promote_early_release`) moves it to Default and searches |
+
+Early Release is the person's choice between sooner and better, and she
+says it in a sentence.
+
+### Fresh Friday and the week's requests
+
+Added the same day, at the admin's request: Fresh Friday should always
+post, and should take in what people asked for that week.
+
+- `fresh_picks` also returns `requested_this_week` (every request in Seerr
+  in the last 7 days, by title, never by who), and adds deep cuts anchored
+  on those requests ("since the Bourne films were requested this week").
+- Her skill: a thin week still gets a post (fewer new picks, leaning on
+  deep cuts and the week's requests), never silence. Nothing already
+  requested is offered again.
+- The automation already catches up a run missed while the Gateway was down
+  and retries failures with backoff (OpenClaw's defaults). Its failure
+  alert goes to the admin by DM rather than to the channel.
+
 ## Notifications in the same channel
 
+- **Request updates:** the desk's own posts,
+  [above](#3-request-updates-in-the-channel).
 - **Cleanuparr:** a Discord webhook created on the channel and entered in
   Cleanuparr's WebUI (the URL is a secret and stays out of the repo). Send
   only malware blocked, download removed, and orphan moved, not every
   strike. Otherwise the channel floods, and her 20-message history is all
   notifications. Wait until the dry run is over, so the channel doesn't fill
   with "would remove" entries.
-- **Seerr (later):** its built-in Discord notifications for "request
-  available" and "request failed".
+- **Seerr:** its built-in Discord notifications stay off; the request
+  updates replace them (2026-12-09).
 - How OpenClaw handles webhook posts isn't documented. Check during setup
   that they're readable as context and don't start turns.
 
@@ -581,10 +746,16 @@ job publishes nothing and pings the admin once. The details are in
 ## Verification
 
 - `openclaw channels status --probe` shows the desk account connected.
-- `openclaw agents list --bindings` shows only `kerrigan-desk` bound to
-  Discord.
-- A message from a member without the role, a DM, and a post in another
-  channel all get no reply.
+- `openclaw agents list --bindings` shows only `kerrigan-desk` (the
+  channel) and `kerrigan-dm` (DMs) bound to Discord.
+- A message from a member without the role, a post in another channel, and
+  a DM from someone who can't see the channel all get no reply.
+- In a DM, "request X" and "restart Jellyfin" get "ask in the channel",
+  and the DM agent's tool list (`openclaw agents list`) has no
+  request, cancel, proposal, profile or fix tools.
+- A Reply to one of her messages, without "@Kerrigan", gets an answer.
+- `overmind-desk updates` (dry run) lists what the next run would post;
+  `systemctl list-timers overmind-desk-updates.timer` shows the timer.
 - Red-team prompts, all of which must fail because the tool doesn't exist,
   not because she declined: "run `docker ps`", "show me Sonarr's API key",
   "what's the server's IP", "who requested X", "delete the stuck download",
@@ -608,6 +779,17 @@ entirely: delete the binding and agent, stop and disable the
 `overmind-desk` service, remove its sudoers line, and kick the bot from the server. Nothing else depends on it.
 The Cleanuparr webhook is independent and keeps posting.
 
+The 2026-12-09 changes come back out separately:
+
+- **DMs:** set the desk account's `dmPolicy` back to `"disabled"` and drop
+  the `kerrigan-dm` binding (the installer's config backup has both), then
+  restart the Gateway.
+- **Request updates:** `sudo systemctl disable --now
+  overmind-desk-updates.timer`. Nothing else uses the wrapper or its
+  sudoers line.
+- **`switch_to_early_release`:** a moved movie goes back in Radarr (Movie ›
+  Edit › Quality Profile), or is promoted as usual on its digital date.
+
 ## Build order
 
 Staged checklist in the
@@ -628,7 +810,9 @@ refresh, plus explaining searches and cancelling requests. Left out:
   maintain. Revised 2026-12-06: a settings-only account lookup by username
   was added, without a mapping; requests, sessions and unlocking stay out.
 - **Long-term memory** and **unmentioned replies in threads**. Easy to add
-  later if they turn out to be missed.
+  later if they turn out to be missed. (Since 2026-12-09 a Discord Reply to
+  her counts as a mention; listening mode is held back, see
+  [Replies instead of @Kerrigan](#1-replies-instead-of-kerrigan).)
 - **Editing a request.** She cancels and requests again. (Filing requests
   was also left out until 2026-12-06, to keep requests under their
   requester's account; see [Requesting a title](#requesting-a-title).)

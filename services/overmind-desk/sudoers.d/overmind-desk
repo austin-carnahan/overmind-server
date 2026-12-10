@@ -21,3 +21,7 @@ Cmnd_Alias OVERMIND_DESK_RESTART = \
     /usr/local/sbin/overmind-svc restart prowlarr, \
     /usr/local/sbin/overmind-svc restart bazarr
 overmind-desk ALL=(root) NOPASSWD: OVERMIND_DESK_STATUS, OVERMIND_DESK_RESTART
+
+# The request updates post in the help-desk channel as Kerrigan's bot: exactly this wrapper, as openclaw,
+# with no arguments (the "" forbids any). It posts only to the channel in /etc/overmind-desk/post-channel.
+overmind-desk ALL=(openclaw) NOPASSWD: /usr/local/bin/kerrigan-desk-post ""

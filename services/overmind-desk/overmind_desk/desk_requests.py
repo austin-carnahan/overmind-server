@@ -8,6 +8,7 @@ under, and the log of who asked for each one (Seerr shows only "Kerrigan").
 import argparse
 import json
 import os
+import re
 import secrets
 import sys
 import time
@@ -43,6 +44,26 @@ class RequestLog:
                     out.append(rec)
             except (ValueError, KeyError):
                 continue
+        return out
+
+
+    def by_request_id(self) -> dict:
+        """Seerr request id -> the log entry that filed it (who asked). Entries before request_id was
+        logged carry the id only in their result text ("request 36 approved")."""
+        if not self.path.exists():
+            return {}
+        out = {}
+        for line in self.path.read_text().splitlines():
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            rid = rec.get("request_id")
+            if rid is None:
+                m = re.match(r"request (\d+) ", str(rec.get("result") or ""))
+                rid = m.group(1) if m else None
+            if rid is not None:
+                out[str(rid)] = rec
         return out
 
 

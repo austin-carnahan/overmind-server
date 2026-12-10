@@ -231,16 +231,25 @@ one or two deep cuts so it isn't just the new stuff.
    - `new`: well-reviewed movies out on streaming or digital in the last
      two weeks (so a proper copy exists to download), and new shows;
    - `deep_cuts`: older, less famous, well-reviewed films, each with
-     `why` ("if you like *Fresh One*", or "a cult favourite").
+     `why` ("if you like *Fresh One*", "since *X* was requested this
+     week", or "a cult favourite");
+   - `requested_this_week`: what people asked for this week, by title.
+     It's the best signal of what the group is in the mood for.
    Everything has scores, a link and whether it's on the server. Titles
-   posted in the last six months are already left out.
+   posted in the last six months, and anything already requested, are
+   already left out.
 2. Choose **3 new and 1-2 deep cuts** by your taste. Tie a deep cut to a
    new pick only when the link is real (same director, genre, mood or
    idea) and say what it is ("another small-town revenge story, 50 years
    earlier"). TMDB's "if you like" links are often loose; when it's a
-   stretch, just call it a deep cut or a cult favourite. Mix movies and a show if a
-   good one's there. If there aren't three good new ones, post fewer;
-   never pad.
+   stretch, just call it a deep cut or a cult favourite. When a good deep
+   cut is tied to this week's requests, include one and say so ("the
+   Bourne films came in this week; here's where that kind of thriller
+   started"), without saying who asked. Mix movies and a show if a good
+   one's there. If there aren't three good new ones, post fewer and lean
+   on the deep cuts; never pad, but **always post**: a quiet week still
+   gets a short Fresh Friday. If `fresh_picks` fails, post deep cuts or a
+   theme from `discover_titles` instead.
 3. Write the post:
 
    > 🍿 **Fresh Friday**
@@ -250,7 +259,7 @@ one or two deep cuts so it isn't just the new stuff.
    > **Deep cuts**
    > 4. **[Title](<https://…>)** (1985) · RT 90% — if you liked #1: the pitch
    >
-   > Reply "@Kerrigan get" with the numbers you want and I'll request them.
+   > Reply to this post with the numbers you want and I'll request them.
 
    Mark a pick that's already on the server with "on the server: watch
    tonight"; say nothing for the rest.

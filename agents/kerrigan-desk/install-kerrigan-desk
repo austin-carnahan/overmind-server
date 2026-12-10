@@ -16,7 +16,11 @@
 #      slash commands, and the agent's models pinned so a typed /model can't switch her); the binding.
 #   4. its skills, through install-agent-skills.
 #   5. Fresh Friday: an OpenClaw automation that runs her each Friday at 10:00 Central and posts her
-#      reply (the weekly picks) to the channel. Created once; `openclaw automations list` shows it.
+#      reply (the weekly picks) to the channel; failures alert the admin by DM. Created once, its
+#      message and alert kept current; `openclaw automations list` shows it.
+#   6. DMs (since 2026-12-09): a second agent, kerrigan-dm, with the same persona and skills but only the
+#      desk's read-only tools; the desk account takes DMs from anyone who can see the channel (a
+#      discord.channelAudience access group), routed to kerrigan-dm, one session per person.
 # It doesn't restart the Gateway (root): mcp.* changes need `sudo systemctl restart openclaw-gateway`.
 #
 # Discord IDs aren't in git; pass them in the environment:
@@ -45,6 +49,9 @@ oc() { bash -lc "openclaw $(printf '%q ' "$@")"; }
 agent=kerrigan-desk
 root=$HOME/.openclaw/agents/$agent
 ws=$root/workspace
+dm=kerrigan-dm
+dmroot=$HOME/.openclaw/agents/$dm
+dmws=$dmroot/workspace
 cfg=$(oc config file | tail -n 1)
 cfg=${cfg/#\~/$HOME}
 
@@ -57,6 +64,12 @@ install -m 0644 "$here"/workspace/*.md "$ws/"
 sed -i "s/{{ADMIN_MENTION}}/<@$DESK_OPERATOR_ID>/g" "$ws/USER.md"
 [ -f "$HOME/.openclaw/workspace/assets/kerrigan.png" ] && install -m 0644 "$HOME/.openclaw/workspace/assets/kerrigan.png" "$ws/assets/"
 echo "workspace: $ws ($(ls "$ws" | tr '\n' ' '))"
+# the DM agent: the same files, then its own AGENTS/USER/TOOLS on top
+mkdir -p "$dmws/assets" "$dmws/skills" "$dmroot/agent"
+install -m 0644 "$here"/workspace/*.md "$dmws/"
+install -m 0644 "$here"/workspace-dm/*.md "$dmws/"
+[ -f "$ws/assets/kerrigan.png" ] && install -m 0644 "$ws/assets/kerrigan.png" "$dmws/assets/"
+echo "workspace: $dmws ($(ls "$dmws" | tr '\n' ' '))"
 
 # 2. Discord plugin, pinned to core
 core=$(oc --version | grep -oE '[0-9]{4}\.[0-9]+\.[0-9]+' | head -n 1)
@@ -72,16 +85,16 @@ trap 'rm -rf "$tmp"' EXIT
 patch=$tmp/patch.json
 oc config get agents.entries --json >"$tmp/entries.json"
 oc config get bindings --json >"$tmp/bindings.json" 2>/dev/null || true
-python3 - "$tmp" "$ws" "$root/agent" <<'PY'
+python3 - "$tmp" "$ws" "$root/agent" "$dmws" "$dmroot/agent" <<'PY'
 import json, os, sys
-tmp, ws, agent_dir = sys.argv[1:4]
+tmp, ws, agent_dir, dm_ws, dm_agent_dir = sys.argv[1:6]
 out = f"{tmp}/patch.json"
 entries = json.load(open(f"{tmp}/entries.json"))
 try:
     bindings = json.load(open(f"{tmp}/bindings.json"))
 except ValueError:
     bindings = None
-if isinstance(bindings, list) and any(b.get("agentId") != "kerrigan-desk" for b in bindings):
+if isinstance(bindings, list) and any(b.get("agentId") not in ("kerrigan-desk", "kerrigan-dm") for b in bindings):
     sys.exit("config has other bindings; this patch would replace them. Merge by hand. Nothing changed")
 env = os.environ
 deny_desk = {}
@@ -91,10 +104,36 @@ for other in ("main", "soma", "buckminster"):
         if "desk__*" not in deny:
             deny.append("desk__*")
         deny_desk[other] = {"tools": {"deny": deny}}
+BUILTIN_DENY = ["write", "edit", "apply_patch", "group:runtime", "group:sessions", "group:memory", "group:ui",
+                "group:automation", "group:messaging", "group:nodes", "group:agents", "group:media",
+                "x_search", "canvas", "garmin__*", "cerebrate__*", "gimp_gimp_*", "sweethome3d_*"]
+# DMs: look and talk only. Anything that changes the server stays in the channel, where the admin sees it:
+# these are left out of the allow list and denied by name as well.
+DM_TOOLS = ["service_health", "find_title", "queue_summary", "server_snapshot", "why_nothing_qualifies",
+            "indexer_health", "storage_level", "remote_access_check", "cleanuparr_recent", "proposal_status",
+            "server_guide", "account_check", "discover_titles", "more_like", "scores", "escalate"]
+DM_DENY = ["request_title", "cancel_request", "propose_download", "switch_to_early_release", "promote_early_release",
+           "research", "retry_request", "restart_service", "refresh_library", "refresh_metadata", "subtitle_search",
+           "fresh_picks", "fresh_posted"]
+persona = {"model": "openai/gpt-6-sol",
+           "modelPolicy": {"allow": ["openai/gpt-6-sol"]},   # pinned: members can't /model her onto another model
+           "identity": {"name": "Kerrigan", "avatar": "assets/kerrigan.png"},
+           "sandbox": {"mode": "off"},
+           "skills": ["overmind-desk-help", "recommendations"],
+           "memory": {"search": {"enabled": False}}}
 patch = {
     "mcp": {"servers": {"desk": {"url": "http://127.0.0.1:8003/mcp", "transport": "streamable-http",
                                  "requestTimeoutMs": 300000}}},   # a restart can take ~4.5 min
-    "agents": {"entries": {**deny_desk, "kerrigan-desk": {
+    # who may DM her: whoever can currently see the desk channel, checked against Discord at message time
+    "accessGroups": {"desk-audience": {"type": "discord.channelAudience", "guildId": env["DESK_GUILD_ID"],
+                                       "channelId": env["DESK_CHANNEL_ID"], "membership": "canViewChannel"}},
+    "agents": {"entries": {**deny_desk, "kerrigan-dm": {
+        "name": "Kerrigan (help desk, DMs)",
+        "workspace": dm_ws, "agentDir": dm_agent_dir, **persona,
+        "tools": {"profile": "minimal", "alsoAllow": [f"desk__{t}" for t in DM_TOOLS] + ["web_search", "web_fetch", "read"],
+                  "fs": {"workspaceOnly": True},
+                  "deny": BUILTIN_DENY + [f"desk__{t}" for t in DM_DENY]}},
+        "kerrigan-desk": {
         "name": "Kerrigan (help desk)",
         "workspace": ws, "agentDir": agent_dir,
         "model": "openai/gpt-6-sol",
@@ -111,9 +150,7 @@ patch = {
         # denying group:openclaw would also deny the web tools, since denies win.
         "tools": {"profile": "minimal", "alsoAllow": ["desk__*", "web_search", "web_fetch", "read"],
                   "fs": {"workspaceOnly": True},
-                  "deny": ["write", "edit", "apply_patch", "group:runtime", "group:sessions", "group:memory", "group:ui",
-                           "group:automation", "group:messaging", "group:nodes", "group:agents", "group:media",
-                           "x_search", "canvas", "garmin__*", "cerebrate__*", "gimp_gimp_*", "sweethome3d_*"]},
+                  "deny": BUILTIN_DENY},
     }}},
     "channels": {"discord": {
         "enabled": True, "dmPolicy": "disabled", "groupPolicy": "allowlist", "allowBots": False,
@@ -121,12 +158,18 @@ patch = {
         "accounts": {"desk": {
             "token": {"source": "store", "provider": "default", "id": "DISCORD_DESK_BOT_TOKEN"},
             "applicationId": env["DESK_APP_ID"],
+            # DMs from the channel's audience only (the root dmPolicy stays "disabled" for any other account)
+            "dmPolicy": "allowlist", "allowFrom": ["accessGroup:desk-audience"],
             "guilds": {env["DESK_GUILD_ID"]: {
                 # ignoreOtherMentions would drop a mention of the bot's role as "someone else"
                 "requireMention": True, "ignoreOtherMentions": False,
                 "roles": [env["DESK_ROLE_ID"]],
                 "channels": {env["DESK_CHANNEL_ID"]: {"enabled": True}}}}}}}},
-    "bindings": [{"agentId": "kerrigan-desk", "match": {"channel": "discord", "accountId": "desk"}}],
+    # a DM matches the peer binding first (more specific than the account), each person in their own session
+    "bindings": [{"agentId": "kerrigan-dm", "match": {"channel": "discord", "accountId": "desk",
+                                                     "peer": {"kind": "direct", "id": "*"}},
+                  "session": {"dmScope": "per-account-channel-peer"}},
+                 {"agentId": "kerrigan-desk", "match": {"channel": "discord", "accountId": "desk"}}],
 }
 json.dump(patch, open(out, "w"), indent=2)
 PY
@@ -138,19 +181,31 @@ oc config patch --file "$patch" --replace-path channels.discord.accounts.desk.gu
 oc config validate
 echo "config patched; backup: $backup"
 
-# 4. skills
+# 4. skills (the DM agent links the same ones; install-agent-skills has already allowed agents/ as a target)
 bash /opt/overmind/agents/install-agent-skills "$agent"
+for d in /opt/overmind/agents/kerrigan-desk/skills/*/; do
+    d=${d%/}
+    ln -sfn "$d" "$dmws/skills/$(basename "$d")"
+done
+echo "== $dm: skills $(ls "$dmws/skills" | tr '\n' ' ')"
 
 # 5. Fresh Friday
 fresh_msg="It's Fresh Friday. Read your recommendations skill and follow its Fresh Friday steps: \
-fresh_picks, choose 3 new and 1-2 deep cuts, write the post with their links, call fresh_posted, and \
-reply with only the post."
-if oc automations list --json | python3 -c 'import json,sys; t=sys.stdin.read(); d=json.loads(t[t.index("{") if "{" in t else 0:] or "{}"); jobs=d.get("jobs", d) if isinstance(d, dict) else d; sys.exit(0 if any(j.get("name") == "Fresh Friday" for j in jobs) else 1)'; then
-    echo "Fresh Friday: already scheduled"
+fresh_picks, choose 3 new and 1-2 deep cuts (one tied to this week's requests when a good one is there), \
+write the post with their links, call fresh_posted, and reply with only the post. Always post, even in a \
+thin week."
+fresh_id=$(oc automations list --json | python3 -c 'import json,sys; t=sys.stdin.read(); d=json.loads(t[t.index("{") if "{" in t else 0:] or "{}"); jobs=d.get("jobs", d) if isinstance(d, dict) else d; print(next((j["id"] for j in jobs if j.get("name") == "Fresh Friday"), ""))')
+alert=(--failure-alert --failure-alert-after 1 --failure-alert-channel discord --failure-alert-account-id desk
+       --failure-alert-to "user:$DESK_OPERATOR_ID" --failure-alert-mode announce)
+if [ -n "$fresh_id" ]; then
+    oc automations edit "$fresh_id" --message "$fresh_msg" "${alert[@]}" >/dev/null
+    echo "Fresh Friday: already scheduled; message and failure alert (admin's DMs) updated"
 else
     oc automations add --name "Fresh Friday" --agent "$agent" --cron "0 10 * * 5" --tz America/Chicago \
         --session isolated --announce --channel discord --account desk --to "channel:$DESK_CHANNEL_ID" \
         --timeout-seconds 600 --message "$fresh_msg"
+    fresh_id=$(oc automations list --json | python3 -c 'import json,sys; t=sys.stdin.read(); d=json.loads(t[t.index("{"):]); print(next(j["id"] for j in d.get("jobs", []) if j.get("name") == "Fresh Friday"))')
+    oc automations edit "$fresh_id" "${alert[@]}" >/dev/null
     echo "Fresh Friday: scheduled for Fridays 10:00 Central"
 fi
 

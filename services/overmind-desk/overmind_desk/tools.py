@@ -5,6 +5,7 @@ import datetime as dt
 import os
 
 from .http import ServiceError
+from .release import movie_release
 from .services import MEDIA_STATUS, REQUEST_STATUS, Clients
 from .svc import container_state
 
@@ -190,17 +191,20 @@ def find_title(c: Clients, title: str) -> dict:
         kind = r["mediaType"]
         name = r.get("title") or r.get("name") or "?"
         mi = r.get("mediaInfo") or {}
-        requests = []
-        if mi:   # search results leave requests out; the details call has them (statuses only, never who)
+        requests, details = [], None
+        if mi or kind == "movie":   # search results leave requests and release dates out; details have them
             try:
-                full = (c.seerr_details(kind, r["id"]).get("mediaInfo") or {}).get("requests") or []
-                requests = [REQUEST_STATUS.get(q.get("status"), "unknown") for q in full]
+                details = c.seerr_details(kind, r["id"])
+                full = (details.get("mediaInfo") or {}).get("requests") or []
+                requests = [REQUEST_STATUS.get(q.get("status"), "unknown") for q in full]   # statuses, never who
             except ServiceError:
-                requests = ["unknown"]
+                requests = ["unknown"] if mi else []
         entry = {"title": name, "year": _year(r), "type": "movie" if kind == "movie" else "TV show",
                  "seerr": MEDIA_STATUS.get(mi.get("status"), "not requested") if mi else "not requested",
                  "requests": requests}
         if kind == "movie":
+            if details is not None and mi.get("status") not in (4, 5):
+                entry["release"] = movie_release(details)
             m = next((x for x in movies if x.get("tmdbId") == r.get("id")), None)
             if m:
                 entry["downloader"] = {"added": True, "monitored": m.get("monitored"),
@@ -345,6 +349,12 @@ def why_nothing_qualifies(c: Clients, title: str, season: int | None = None, lim
             return {"found": True, "title": item.get("title"), "limited": True,
                     "retry_in_minutes": int(wait // 60) + 1,
                     "note": "This title was searched recently; searches hit the indexers, so they're spaced out."}
+    return release_report(c, name, item, season)
+
+
+def release_report(c: Clients, name: str, item: dict, season: int | None = None) -> dict:
+    """Search the indexers now for one Arr item (a season, for a show) and explain the rejections, with
+    the near-misses worth proposing. Slow; callers space it out."""
     params = {"movieId": item["id"]} if name == "radarr" else {"seriesId": item["id"], "seasonNumber": season}
     releases = c.releases(name, **params)
     counts, examples = {}, []
