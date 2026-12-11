@@ -20,7 +20,7 @@ records the architecture and the decisions.
 | Intel NUC8i3BEH | Owned, not set up | i3-8109U (2 cores / 4 threads, AVX2), Iris Plus 655 with Quick Sync, two DDR4 SO-DIMM slots, one M.2 2280 slot, 2.5" SATA bay, gigabit Ethernet, one Thunderbolt 3 port. From Intel's spec; confirm on the unit |
 | 2 × RTX 2080 Ti (ASUS ROG Strix OC, ZOTAC AMP) | Owned | 11 GB each, Turing (compute capability 7.5), PCIe Gen3, about 305 and 308 mm long. Exact widths and power plugs to measure |
 | DeskPi RackMate T1 Plus | Owned | 10-inch 8U rack; inner width and depth still to measure |
-| 1200 W ATX PSU | Ordered (2026-12-10) | Check the exact model and its full modular cable set on arrival |
+| Corsair RM1200x SHIFT (1200 W ATX) | Ordered (2026-12-10) | **180 mm long**, modular connectors on its side (needs side clearance). Check the full cable set on arrival |
 | Thunderbolt dock (EXP GDC TH3P4G3) | Being sourced | Not owned yet; the 60 W USB-PD variant is enough, since the NUC has its own power |
 | PCIe switch (PEX8749 kit) | Candidate | Only after one GPU works |
 | HDDs (2 × 12–18 TB SATA CMR) | Wanted | See [Storage](#storage) |
@@ -84,9 +84,11 @@ sources still transcode on the CPU.
 
 ## The GPU module (OGM-2)
 
-A desktop appliance next to the rack, not inside it. It holds two full-size
-GPUs bridged with NVLink and one standard ATX PSU. Its connection design lets
-several kinds of host attach without rebuilding the module.
+A dual-GPU eGPU: a desktop box next to the rack, not inside it, holding two
+full-size GPUs bridged with NVLink and one standard ATX PSU. Like any eGPU it
+plugs into whatever host is nearby. Its connection design lets several kinds
+of host attach (Thunderbolt, OCuLink, SlimSAS, MCIO, a host's x16 slot)
+without rebuilding the module.
 
 ### What the parts do
 
@@ -208,12 +210,13 @@ chooses them by the problem each solves, rather than supporting everything.
   cables from a host's x16 adapter card (mode C). The switch tray stays
   installed.
 - **Changing path:** move four short internal cables between the switch and
-  the rear pass-through, with the power off. Sleds, cards and PSU don't
+  the rear pass-through, with the power off. Cards, mounting plate and PSU don't
   change.
 - **Split:** GPU A on the switch (the NUC over Thunderbolt) and GPU B direct to
   another host also works. NVLink needs both cards on one host, so splitting
   gives up the bridge.
-- **Rear panel:** labelled, strain-relieved pass-throughs for SlimSAS cables
+- **Rear panel** (the same custom plate that holds the card brackets, see
+  [Enclosure](#enclosure)): labelled, strain-relieved pass-throughs for SlimSAS cables
   (GPU A ×2, GPU B ×2, switch uplink ×2), the dock's Thunderbolt port, and an
   optional OCuLink port. Prefer one continuous cable from host to baseplate
   over panel couplers. Each extra connector pair costs signal margin:
@@ -277,30 +280,111 @@ needs measured wall power and a look at which circuit it's on first.
 
 ### Enclosure
 
-The look is finished lab equipment, not an open mining frame. Netstor's
-NA255A expansion chassis is the engineering reference: rigid inner frame, far-end
-card supports, dedicated fans with failure alarms, external PCIe connector.
-NVLink fixes the layout. The two cards stand side by side, facing the same
-way at the 4-slot pitch, with the bridge across their top edges. Their
-baseplates mount to one rigid rail with holes at the standard 20.32 mm slot
-pitch, so other cards (thicker, blower-style, not bridged) can sit at
-whatever spacing they need. Far-end card supports stay adjustable per card.
-The PSU sits in its own airflow compartment below or behind the cards.
+OGM-2 is a dual-GPU eGPU, so the enclosure question is "which existing box
+holds two cards, a PSU and an uplink panel", not "which PC case". The
+enclosure is a **modified existing enclosure** (a compact PC case or another
+electronics enclosure), not a frame built from scratch. The target is about
+20–25 L. The look is finished equipment: vented panels, no glass or RGB.
 
-The target envelope is about 205–215 W × 300–350 H × 420–460 D mm, and it is
-unmeasured. Side by side at that pitch, the pair is roughly 140 mm across.
-Card height plus baseplate plus room to bend the power cables takes very
-roughly 200 mm of height. One card breathes from the side mesh, the other
-through the ~26 mm gap. Workstations run 2080 Ti pairs this way, but it needs
-forced airflow through the gap: verify under simultaneous load. Measure the
-cards and widen the case rather than starve the coolers. At ~940 W and a
-15 °C air temperature rise, the bulk airflow needed is about 110 CFM. Fan
-ratings must exceed that once mesh and filters restrict the flow.
+**Layout.** NVLink fixes it: both cards face the same way at the 4-slot pitch
+(81.28 mm), bridge across their top edges. With no motherboard, the baseplates
+mount on a flat plate where the motherboard would go, lined up with the rear
+plate's slot openings. Far-end card supports carry the cards' weight. The
+inner card breathes through the ~26 mm gap, so it needs forced airflow there:
+verify under simultaneous load. At ~940 W (future cards) and a 15 °C air
+temperature rise, the bulk airflow needed is about 110 CFM; fan ratings must
+exceed that once mesh and filters restrict the flow.
 
-Order of work: bench electronics, measure the real parts, CAD, prototype the
-sleds, thermal and noise tests, then the permanent panels. Donor cases (ASUS
-Prime AP201, Cooler Master QUBE 500) and custom sheet metal stay options until
-the CAD exists.
+**Interior space, not factory slots.** Seven factory expansion slots only
+matter if the case's original rear bracket area is kept. The rear plate is a
+custom part anyway, since it is also the uplink panel (Thunderbolt port,
+SlimSAS pass-throughs, optional OCuLink). So a case qualifies by its interior:
+
+| Zone | Needs (rough, until the parts are measured) |
+| --- | --- |
+| Card bay, along the cards | ≥ ~320 mm (card ~310 mm plus the far-end support) |
+| Card bay, across the slots | ≥ ~150 mm (81.3 mm pitch + ~57 mm for the thicker card + margins), with 7 slot positions on the rear plate |
+| Card bay, card height | ≥ ~170 mm from the mounting surface (baseplate ~15–20 + Strix ~130 + power plugs ~25–35); ~150 mm with right-angle plugs |
+| PSU zone | 150 × 86 × 160–180 mm, outside the card bay, with its own intake |
+| Rear plate | One rigid plate: 7 bracket openings at 20.32 mm pitch plus the uplink ports. The card brackets anchor to it, so it must be stiff |
+
+**Two tiers of modification:**
+
+- **Tier 1, minimal:** the case already has 7 or more slots in the right
+  place. Work: a baseplate mounting plate on the motherboard standoffs, a
+  vented panel, possibly right-angle power plugs.
+- **Tier 2, new plates:** the interior is big enough, but the rear needs a new
+  plate and possibly the PSU a new bracket.
+- **Out at either tier:** cases whose card bay itself is too small:
+  sandwich-layout SFF cases (FormD T1, Sliger SM5xx), slim console cases
+  (SFFtime N-ATX v2 is 101 mm thick) and micro-ATX cases with short card bays.
+  A new plate can't add interior space.
+
+**Shortlist (2026-12-10, from the makers' manuals and listings):**
+
+| | C34 Plus | C34 | Z20 Mesh |
+| --- | --- | --- | --- |
+| Maker | Mechanic Master | Mechanic Master | Jonsbo |
+| Volume | 24.9 L | 21.6 L | 20.3 L |
+| W × H × D | 186 × 342 × 392 mm | ~182–185 × 342 × 342 mm | 186 × 295 × 370 mm |
+| Expansion slots | 7 (switchable to 5) | 7 (switchable to 5) | 4 |
+| Stock PSU limit | 160 mm | 160 mm (air-cooled layout) | 180 mm |
+| Max GPU length\* | 385 mm | 335 mm | 363 mm (273 mm with a 180 mm PSU) |
+| GPU height allowance\* | 162 mm | 162 mm | Unconfirmed |
+| Rear plate | Minimal; slot modules are removable | Minimal expected | Substantial |
+| PSU relocation | Likely | Likely | Required |
+
+\* Stock single-GPU configurations, not validated for the dual-card assembly.
+
+The SHIFT is 180 mm long, 20 mm over both Mechanic Master cases' stated
+limit, and its side connectors need extra room. Those limits assume a PC
+layout. With no motherboard, the PSU can move into the space the board, CPU
+cooler and RAM would use. The C34 Plus's PSU bracket already has upper,
+intermediate and lower mounting positions, each with two adjustments.
+
+Ranking:
+
+1. **C34 Plus (24.9 L):** lowest risk. Seven slots, removable slot modules
+   and an adjustable PSU bracket.
+2. **C34 (21.6 L):** possibly the best compromise. Only 1.3 L bigger than the
+   Z20 but already has the seven-slot rear. **Check before ruling it out:**
+   can the 180 mm SHIFT, with its side connectors, fit somewhere in the board
+   area?
+3. **Z20 Mesh (20.3 L):** smallest, but needs a new rear plate and a
+   relocated PSU.
+4. **QUBE 500 (~33 L):** roomy fallback.
+
+Also possible, used only: Sliger Cerberus X (~23 L, 8 slots, any ATX PSU;
+discontinued late 2024).
+
+**No enclosure purchase yet.** Once the PSU, GPUs, dock and baseplates are
+in hand, measure them, model them in CAD and test all three layouts before
+buying. The manuals don't include dimensioned drawings of the usable inside
+space, so take those measurements from the model or the real case.
+
+**Also looked at, not chosen:**
+
+- **Large PC cases:** too big. SilverStone ALTA F1 (~57 L) has the right
+  rotated layout.
+- **4U instrument and amplifier chassis** (Schroff RatiopacPRO,
+  Modushop/HiFi2000, Takachi): ~24 L with the cards stacked flat, but lots of
+  machining and worse airflow.
+- **Consumer eGPU enclosures** (AKiTiO Node Titan ~13 L, SPARKLE Studio-G
+  Ultra ~19 L): one card each. Their size confirms ~22 L is realistic for two.
+- **SPARKLE Studio-G Dual** (shown at Computex 2026): the only two-card
+  consumer eGPU, with Thunderbolt 5 and a built-in PSU above 1600 W. No card
+  spacing or release date published; watch it.
+- **Pro GPU expansion chassis:** Netstor NA255A-G4's triple-width positions
+  don't give the 4-slot pitch. The Gen3 NA255A would, but no used units are
+  available. Cubix GPU-Xpander is discontinued and built for dual-width
+  blower cards.
+- **Reference designs:** an smallformfactor.net concept, "PROTOCASE – 15.37 L
+  ATX – 8 PCIe slots (NV-Link friendly)", shows the NVLink layout fits in
+  about 15–16 L (its card limit was 298 mm, short of ours).
+
+What decides it: where the 180 mm SHIFT can go, the Strix's height to the top
+of its power plugs, and each case's usable interior. The enclosure isn't
+needed until milestone 7; the one- and two-GPU tests run on the bench.
 
 ## Storage
 
@@ -356,7 +440,13 @@ Not purchased. Candidates, in order of interest:
 - ASUS ROG Strix X870-I (USB4, Gen5 x16, only two DIMMs).
 - Threadripper workstation as the fallback.
 
-Target build: 24–32-core EPYC 7003, 128 GB ECC to start, a dedicated model
+Because OGM-2 is an eGPU, the host is interchangeable. A modern mini PC
+with OCuLink or USB4 could be the compute host when the models stay on the
+cards; x4 links are fine for that. SSD-streamed MoE inference and tensor
+parallelism without NVLink want the x8/x16 native links that only a
+SlimSAS/MCIO host gives. Decide once the workloads are known.
+
+Target build if it's EPYC: 24–32-core EPYC 7003, 128 GB ECC to start, a dedicated model
 NVMe. It runs on demand while the NUC stays on. Reserve 3U in the rack, 4U if
 cooling needs it.
 
@@ -380,14 +470,14 @@ cooling needs it.
 | 4 | Storage | HDDs tested, mergerfs pool as `/mnt/library`, backups running, one restore drill done |
 | 5 | SSD-streamed MoE | Same model and settings on stock llama.cpp and InferSSD; time to first token, prefill and decode recorded |
 | 6 | Two GPUs | Both enumerate behind the switch; NVLink active; concurrent jobs stable; link and NVLink bandwidth measured |
-| 7 | Enclosure | CAD, sleds, airflow, cable clearance; thermal, load and noise tests pass |
+| 7 | Enclosure | Modified enclosure with mounting plate and rear plate; airflow and cable clearance; thermal, load and noise tests pass |
 | 8 | Compute host | Native cabled links validated; NUC keeps the services |
 
 For every test, record software versions, model hashes and settings.
 
 ## Open questions
 
-1. Which PSU model and cable set arrived, and which TH3P4G3 revision do we get?
+1. Does the SHIFT arrive with its full cable set, and which TH3P4G3 revision do we get?
 2. Exact GPU widths, heights and power plugs.
 3. Thunderbolt lane width on the NUC8i3BEH, and its firmware's handling of eGPU BARs.
 4. The PEX8749 baseplate power pinout and lane mapping; does it work with an x4 upstream link?
