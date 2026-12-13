@@ -807,6 +807,9 @@ class RequestTest(FixBase):
         self.assertTrue(r["done"])
         self.assertEqual(r["status"], "approved")
         self.assertEqual(self.requests()[0][3], {"mediaType": "movie", "mediaId": 329865, "is4k": False, "userId": 9})
+        self.assertIn("one short line", r["next"])              # released: searching is true
+        self.assertIn("searching for it now", r["next"])
+        self.assertIn("Don't explain the updates on every request", r["next"])
         log = (Path(self.tmp.name) / "requests.jsonl").read_text()
         self.assertIn("aunt-may", log)
         self.assertIn("request 501 approved", log)
@@ -848,6 +851,19 @@ class RequestTest(FixBase):
         r = self.call("request_title", {"title": "Arrival", "early_release": True, "confirm": True})
         self.assertTrue(r["done"])
         self.assertEqual(self.requests()[0][3]["profileId"], 8)
+        self.assertIn("It's on Early Release", r["next"])
+
+    def test_confirmation_matches_the_release_stage(self):
+        from overmind_desk.fixes import _after_request
+        theaters = _after_request("movie", {"profile": "Default",
+                                            "release": {"stage": "in_theaters", "digital": "2999-01-01"}})
+        self.assertIn("nothing downloads until the digital release (expected 2999-01-01)", theaters)
+        self.assertNotIn("searching for it now", theaters)
+        not_out = _after_request("movie", {"profile": "Default",
+                                           "release": {"stage": "not_out", "theatrical": "2999-02-02"}})
+        self.assertIn("It isn't out yet (in theaters 2999-02-02)", not_out)
+        self.assertNotIn("searching for it now", not_out)
+        self.assertIn("searching for it now", _after_request("tv", {"seasons": [1]}))
 
     def test_seerr_refusal_is_reported(self):
         WRITES[("POST", "/seerr/api/v1/request")] = (403, {"message": "Movie Quota exceeded."})
@@ -1280,7 +1296,7 @@ class UpdatesTest(FixBase):
         from overmind_desk import updates
         from overmind_desk.services import Clients
         self.updates, self.c = updates, Clients(make_cfg(self.base, self.tmp.name))
-        self.posts, self.post_ok = [], True
+        self.posts, self.post_ok, self.alerts, self.code = [], True, [], None
         ROUTES["/radarr/api/v3/queue"] = (200, {"records": []})
         ROUTES["/radarr/api/v3/qualityprofile"] = (200, [{"id": 6, "name": "Default"},
                                                          {"id": 8, "name": "Early Release - Temporary"}])
@@ -1316,8 +1332,13 @@ class UpdatesTest(FixBase):
 
     def run_once(self, apply=True, hours_later=0):
         said = []
-        self.updates.run(self.c, apply, post=self.post, now=time.time() + hours_later * 3600, out=said.append)
+        self.code = self.updates.run(self.c, apply, post=self.post, now=time.time() + hours_later * 3600,
+                                     out=said.append, alert=self.alert)
         return said
+
+    def alert(self, text):
+        self.alerts.append(text)
+        return True
 
     def set_movie(self, movie_id, **fields):
         movies = ROUTES["/radarr/api/v3/movie"][1]
@@ -1363,6 +1384,29 @@ class UpdatesTest(FixBase):
         self.run_once()
         self.assertIn("the proper copy of **Arrival (2016)** has replaced the cam", self.posts[-1])
         self.assertFalse(any("is ready to watch" in p for p in self.posts))
+
+    def test_failed_posts_exit_1_and_ping_the_admin_once_a_day(self):
+        self.run_once()
+        self.assertEqual(self.code, 0)
+        self.set_movie(20, hasFile=True, movieFile={"quality": {"quality": {"name": "Bluray-1080p"}}})
+        self.post_ok = False
+        said = self.run_once()
+        self.assertEqual(self.code, 1)
+        self.assertEqual(len(self.alerts), 1)
+        self.assertRegex(self.alerts[0], r"aren't reaching this channel: \d waiting, failing since ")
+        self.assertIn("pinged the admin in the channel", said)
+        self.run_once(hours_later=1)                       # still failing: exit 1, no second ping yet
+        self.assertEqual((self.code, len(self.alerts)), (1, 1))
+        self.run_once(hours_later=25)                      # a day on: pinged again
+        self.assertEqual((self.code, len(self.alerts)), (1, 2))
+        self.post_ok = True
+        self.run_once(hours_later=26)                      # works again: the late post goes out, state clears
+        self.assertEqual(self.code, 0)
+        self.assertTrue(any("**Arrival (2016)** is ready" in p for p in self.posts))
+        self.assertNotIn("post_failures", json.loads((Path(self.tmp.name) / "updates.json").read_text()))
+
+    def test_no_webhook_means_no_alert_function(self):
+        self.assertIsNone(self.updates.alert_with_webhook(self.c.cfg))
 
     def test_dry_run_changes_nothing_and_failed_posts_retry(self):
         self.run_once()

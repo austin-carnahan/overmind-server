@@ -108,9 +108,19 @@ person's Seerr user, without a mention.
 
 Posting: `sudo -n -u openclaw /usr/local/bin/kerrigan-desk-post` with the
 text on stdin. The wrapper ([kerrigan-desk-post](kerrigan-desk-post))
-posts only to the channel in `/etc/overmind-desk/post-channel`, on the desk
+posts only to the channel in `/etc/kerrigan-desk/post-channel`, on the desk
 account, with `openclaw message send`; sudoers allows exactly that command,
-no arguments. A failed post is retried next run. The unit has no
+no arguments. The channel file has its own world-readable folder because
+the wrapper runs as `openclaw`, which can't enter `/etc/overmind-desk`
+(0750, the desk's keys). With the file there, every post failed from
+2026-12-10 to 2026-12-13 and nothing said so.
+
+A failed post is retried next run, and it is no longer quiet: the run exits
+1 (the unit shows in `systemctl --failed`), and the admin is pinged in the
+channel through the pinned post's webhook, once a day while it lasts. The
+installer turns the timer on only when
+`sudo -u openclaw /usr/local/bin/kerrigan-desk-post --check` passes (it
+posts nothing). The unit has no
 `NoNewPrivileges` (sudo) or `ProtectHome` (the OpenClaw CLI lives in
 `/home/openclaw`).
 
@@ -199,6 +209,9 @@ journalctl -t overmind-desk            # every tool call: name, arguments, outco
 - `overmind-desk updates` lists what the next run would post (or "nothing to
   post"); `systemctl list-timers overmind-desk-updates.timer` shows the
   next run.
+- `sudo -u openclaw /usr/local/bin/kerrigan-desk-post --check` → "ok": the
+  wrapper can read its channel and find OpenClaw, as the user it runs as.
+  `journalctl -t overmind-desk-updates -n 20` must show no "post failed".
 - `sudo -l -U overmind-desk` lists eight `status` and six `restart` commands,
   and `kerrigan-desk-post ""` as openclaw;
   `sudo -n -l -U overmind-desk /usr/local/sbin/overmind-svc restart gluetun`
@@ -220,8 +233,8 @@ cd services/overmind-desk && python -m unittest discover -s tests -v
 sudo systemctl disable --now overmind-desk overmind-desk-guide.timer overmind-desk-updates.timer
 sudo rm -f /etc/systemd/system/overmind-desk.service /etc/systemd/system/overmind-desk-guide.* \
     /etc/systemd/system/overmind-desk-updates.* /etc/sudoers.d/overmind-desk /usr/local/bin/overmind-desk \
-    /usr/local/bin/kerrigan-desk-post /etc/overmind-desk/post-channel
-sudo rm -rf /opt/overmind-desk
+    /usr/local/bin/kerrigan-desk-post
+sudo rm -rf /opt/overmind-desk /etc/kerrigan-desk
 ```
 
 Keep `/etc/overmind-desk` (keys) and `/var/lib/overmind/desk` (escalations, restart history,

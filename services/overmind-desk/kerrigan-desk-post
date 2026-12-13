@@ -3,17 +3,34 @@
 # reaches her. The request updates (overmind_desk/updates.py) call it as
 #   sudo -n -u openclaw /usr/local/bin/kerrigan-desk-post <<< "text"
 # sudoers.d/overmind-desk lets overmind-desk run exactly this, as openclaw, with no arguments. It only ever
-# posts to the channel in /etc/overmind-desk/post-channel (root-owned, written by install-overmind-desk), on
-# the desk account. Installed to /usr/local/bin by install-overmind-desk. Exit status is OpenClaw's: 0 sent.
+# posts to the channel in /etc/kerrigan-desk/post-channel (root-owned, written by install-overmind-desk), on
+# the desk account. That file is NOT under /etc/overmind-desk: openclaw can't enter that folder (it holds the
+# desk's keys), which is why no update could post from 2026-12-10 to 2026-12-13.
+# Installed to /usr/local/bin by install-overmind-desk. Exit status is OpenClaw's: 0 sent.
+#
+#   sudo -u openclaw /usr/local/bin/kerrigan-desk-post --check    posts nothing: can it read its channel
+#                                                                 and find OpenClaw? (the installer runs this)
 set -euo pipefail
 
+file=/etc/kerrigan-desk/post-channel
+openclaw=/home/openclaw/.npm-global/bin/openclaw
+check=0
+if [ $# -eq 1 ] && [ "$1" = --check ]; then
+    check=1
+elif [ $# -ne 0 ]; then
+    echo "kerrigan-desk-post takes no arguments (or --check); the message comes on stdin" >&2; exit 2
+fi
 [ "$(id -un)" = openclaw ] || { echo "kerrigan-desk-post runs as openclaw" >&2; exit 1; }
-[ $# -eq 0 ] || { echo "kerrigan-desk-post takes no arguments; the message comes on stdin" >&2; exit 2; }
-channel=$(tr -dc 0-9 < /etc/overmind-desk/post-channel)
-[[ $channel =~ ^[0-9]{15,22}$ ]] || { echo "no channel ID in /etc/overmind-desk/post-channel" >&2; exit 1; }
+[ -r "$file" ] || { echo "kerrigan-desk-post can't read $file as $(id -un)" >&2; exit 1; }
+channel=$(tr -dc 0-9 < "$file")
+[[ $channel =~ ^[0-9]{15,22}$ ]] || { echo "no channel ID in $file" >&2; exit 1; }
+[ -x "$openclaw" ] || { echo "kerrigan-desk-post can't run $openclaw" >&2; exit 1; }
+if [ "$check" = 1 ]; then
+    echo "kerrigan-desk-post: ok (channel file readable, OpenClaw found)"; exit 0
+fi
 msg=$(head -c 4000)
 [ -n "${msg//[[:space:]]/}" ] || { echo "empty message; nothing posted" >&2; exit 2; }
 cd /home/openclaw
 exec env -i HOME=/home/openclaw PATH=/usr/local/bin:/usr/bin:/bin \
-    /home/openclaw/.npm-global/bin/openclaw message send --channel discord --account desk \
+    "$openclaw" message send --channel discord --account desk \
     --target "channel:$channel" --message "$msg" --json

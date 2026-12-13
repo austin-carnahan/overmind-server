@@ -625,10 +625,22 @@ written by the desk's code.
   starts her turn with the update in view. The desk runs as its own user
   and the Gateway as `openclaw`, so a root-owned wrapper,
   `/usr/local/bin/kerrigan-desk-post`, takes the message on stdin and posts
-  it to the one channel named in `/etc/overmind-desk/post-channel`; the
+  it to the one channel named in `/etc/kerrigan-desk/post-channel`; the
   desk's sudoers line allows exactly that wrapper, with no arguments, as
-  `openclaw`. Text is capped at Discord's 2,000 characters and redacted
+  `openclaw`. (The file was first put in `/etc/overmind-desk`, which
+  `openclaw` can't enter: every post failed for three days, quietly,
+  because the run still exited 0. Since 2026-12-13 a failed post makes the
+  run exit 1 and pings the admin through the pinned post's webhook, once a
+  day, and the installer checks the wrapper as `openclaw` before turning
+  the timer on.) Text is capped at Discord's 2,000 characters and redacted
   like every tool result.
+- **What Kerrigan says when she files a request** (2026-12-13): one line,
+  the title and that it's requested, plus what's true for its release
+  stage (searching now; not out yet; still in theaters). She used to end
+  every confirmation with "the channel will get an update when it's ready
+  or if it's stuck", which was repetitive, and for three days untrue.
+  The pinned post makes that promise once; she repeats it only on
+  someone's first request in a conversation, or when asked.
 - **Who gets mentioned:**
   - Requests Kerrigan filed: `request_title` now takes `asked_by_id`, the
     sender's Discord ID from the message's metadata, and logs it with the

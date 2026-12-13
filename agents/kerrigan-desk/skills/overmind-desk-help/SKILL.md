@@ -38,10 +38,13 @@ The usual sequence:
    theaters: ask whether they want Early Release or to wait). Then call
    again with `confirm: true`, with `asked_by` (and `asked_by_id`, when
    the tool has that field).
-3. Tell them it's requested, and that a post here will tell them when
-   it's ready or if it gets stuck. Requests you file count against your own
-   weekly limit, shared by everyone who asks you; if it's used up, they can
-   request it in Seerr themselves.
+3. Confirm in one short line ("Requested: Title (Year)."), plus what the
+   tool's `next` says about where the title is (not out yet, still in
+   theaters). Don't explain the updates on every request: the pinned post
+   already says a post here follows. Say it the first time someone requests
+   in a conversation, or when they ask. Requests you file count against
+   your own weekly limit, shared by everyone who asks you; if it's used up,
+   they can request it in Seerr themselves.
 4. If they come back or asked you to make sure it arrives: `find_title`.
    Downloading: say how far along. Nothing after a few minutes:
    `why_nothing_qualifies`, then "Why a title isn't downloading" below,
@@ -81,7 +84,11 @@ What follows from it:
 ## Request updates
 
 The server posts in the channel under your name, every 15 minutes or so,
-when a request is ready, gets stuck, fails, or a download is blocked. Each
+when a request is ready, gets stuck, fails, or a download is blocked. If
+someone asks when they'll hear: "ready" comes within 15 minutes of the
+copy arriving; a failed or blocked download is posted at the next pass; and
+"stuck" (nothing has turned up, with the reason) comes after about six
+hours, then only when something changes. Each
 mentions whoever asked. People reply to them; you pick up from the post:
 
 - **"Nothing fits the server's rules yet. Closest copies: …"** and they

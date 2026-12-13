@@ -446,6 +446,32 @@ def _limit_left(q: dict, noun: str) -> str:
     return f"{max(q['limit'] - q.get('used', 0), 0)} of {q['limit']} {noun} left this week"
 
 
+def _after_request(kind: str, out: dict) -> str:
+    """What Kerrigan says once a request is filed: one line, true for the title's release stage."""
+    release = out.get("release") or {}
+    stage = release.get("stage") if kind == "movie" else None
+    if stage == "not_out":
+        when = (f" (digital release expected {release['digital']})" if release.get("digital")
+                else f" (in theaters {release['theatrical']})" if release.get("theatrical") else "")
+        now = (f"It isn't out yet{when}: say so, and that it downloads by itself once a proper copy exists. "
+               "Don't say it's being searched for.")
+    elif stage == "in_theaters" and out.get("profile") == "Early Release":
+        now = ("It's on Early Release: a cam copy downloads when one turns up, and a proper copy replaces it after "
+               "the digital release. Say so.")
+    elif stage == "in_theaters":
+        when = (f"expected {release['digital']}" if release.get("digital") else "no date yet")
+        now = (f"It's still in theaters, so nothing downloads until the digital release ({when}). Say so; don't "
+               "say it's being searched for.")
+    else:
+        now = "Radarr/Sonarr are searching for it now."
+    return ("Confirm in one short line: the title, and that it's requested. " + now + " Don't explain the "
+            "updates on every request: the server posts in the channel when it's ready, when a download fails, "
+            "and after about six hours if nothing has turned up, and the pinned post says so. Mention it only on "
+            "someone's first request in this conversation, or when they ask. If they come back: find_title shows "
+            "whether it's downloading; if nothing is after a few minutes, why_nothing_qualifies explains why, and "
+            "the skill's \"look further\" steps take over.")
+
+
 def request_title(c: Clients, title: str, year: int | None, media_type: str | None, seasons: list | None,
                   early_release: bool, confirm: bool, asked_by: str, tmdb_id: int | None = None,
                   now: float | None = None, asked_by_id: str = "") -> dict:
@@ -548,10 +574,7 @@ def request_title(c: Clients, title: str, year: int | None, media_type: str | No
     log.add(**entry, request_id=res.get("id"),
             result=f"request {res.get('id')} {REQUEST_STATUS.get(res.get('status'), res.get('status'))}")
     return {"done": True, "requested": out, "status": REQUEST_STATUS.get(res.get("status"), "filed"),
-            "next": "Tell them it's requested and Radarr/Sonarr are searching, and that a post in the channel "
-                    "will tell them when it's ready or if it gets stuck. find_title in a few minutes shows "
-                    "whether it's downloading. If nothing is after that, why_nothing_qualifies explains why, and "
-                    "the skill's \"look further\" steps take over."}
+            "next": _after_request(kind, out)}
 
 
 # ---------------------------------------------------------------------------

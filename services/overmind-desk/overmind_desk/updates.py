@@ -8,7 +8,11 @@ Posts go out as Kerrigan's bot, through OpenClaw, so replying to one is a reply 
 `sudo -u openclaw /usr/local/bin/kerrigan-desk-post` with the text on stdin (sudoers allows exactly
 that). State: <state_dir>/updates.json, what's been posted for each request. With no state file the run
 is a first run: it records what's there and posts nothing, except that requests from the last three days
-still get their stuck checks. Design: design-notes/kerrigan-discord-desk.md, "Request updates"."""
+still get their stuck checks.
+
+A post that fails is retried next run, and the run exits 1, so systemd shows the unit as failed. The admin
+is also pinged in the channel through the pinned post's webhook (not OpenClaw, which is what failed), once
+a day while it lasts. Design: design-notes/kerrigan-discord-desk.md, "Request updates"."""
 import argparse
 import datetime as dt
 import json
@@ -37,6 +41,7 @@ TRACK_DAYS = 60            # older requests are left alone
 FRESH_AT_START_DAYS = 3    # on a first run, requests younger than this keep their stuck checks
 MAX_POSTS = 8              # per run; the rest wait for the next run
 MAX_SEARCHES = 2           # indexer searches per run (slow, and they hit the indexers)
+ALERT_EVERY_H = 24         # while posts keep failing, the admin is pinged this often
 DISCORD_LIMIT = 2000
 
 PLAIN = {"too_big": "too big for the server", "too_small": "suspiciously small", "no_seeders": "nobody sharing it",
@@ -60,6 +65,25 @@ def post_with_openclaw(text: str) -> bool:
     if r.returncode:
         print(f"post failed ({r.returncode}): {(r.stderr or r.stdout).strip()[-400:]}", file=sys.stderr)
     return r.returncode == 0
+
+
+def alert_with_webhook(cfg):
+    """A function that pings the admin in the channel through the pinned post's webhook, or None when the
+    webhook isn't set up. It returns whether the ping went out."""
+    from .guide import Discord
+    try:
+        discord = Discord(cfg.guide_webhook_url, cfg.guide_message_id)
+    except ServiceError:
+        return None
+
+    def send(text: str) -> bool:
+        try:
+            discord.post(text, cfg.operator_id)
+        except ServiceError as exc:
+            print(f"alert failed: {exc}", file=sys.stderr)
+            return False
+        return True
+    return send
 
 
 class State:
@@ -283,7 +307,9 @@ class Run:
         return ("near", text, listed)
 
 
-def run(c: Clients, apply: bool, post=post_with_openclaw, now: float | None = None, out=print) -> int:
+def run(c: Clients, apply: bool, post=post_with_openclaw, now: float | None = None, out=print,
+        alert=None) -> int:
+    """0, or 1 when a post failed (it's retried next run; `alert` pings the admin, once a day)."""
     now = now if now is not None else time.time()
     store = State(c.cfg.state_dir)
     state = store.load()
@@ -349,7 +375,7 @@ def run(c: Clients, apply: bool, post=post_with_openclaw, now: float | None = No
     if first:
         out(f"first run: would record {len(state['requests'])} requests and post nothing")
         return 0
-    posted = 0
+    posted = failed = 0
     for rid, key, text, extra in queued:
         if posted >= MAX_POSTS:
             out(f"{len(queued) - posted} more wait for the next run")
@@ -361,6 +387,7 @@ def run(c: Clients, apply: bool, post=post_with_openclaw, now: float | None = No
             continue
         if not post(text):
             out(f"request {rid}: posting failed; it's retried next run")
+            failed += 1
             continue
         posted += 1
         rec = state["requests"][rid]
@@ -376,10 +403,20 @@ def run(c: Clients, apply: bool, post=post_with_openclaw, now: float | None = No
         # forget requests Seerr no longer lists among the newest
         live = {str(q.get("id")) for q in requests}
         state["requests"] = {k: v for k, v in state["requests"].items() if k in live}
+        if failed:
+            bad = state.setdefault("post_failures", {"since": now, "alerted": 0})
+            if alert and now - bad.get("alerted", 0) >= ALERT_EVERY_H * 3600:
+                since = dt.datetime.fromtimestamp(bad["since"]).strftime("%b %d, %H:%M")
+                if alert(f"⚠️ Request updates aren't reaching this channel: {failed} waiting, failing since "
+                         f"{since}. On the server: `journalctl -t overmind-desk-updates`."):
+                    bad["alerted"] = now
+                    out("pinged the admin in the channel")
+        elif posted:
+            state.pop("post_failures", None)      # posting works again
         store.save(state)
     elif not queued:
         out("nothing to post")
-    return 0
+    return 1 if failed else 0
 
 
 def main(argv=None):
@@ -387,7 +424,8 @@ def main(argv=None):
     ap.add_argument("--apply", action="store_true", help="post and remember (otherwise only show)")
     args = ap.parse_args(argv)
     from .config import Config
-    return run(Clients(Config.from_env()), args.apply)
+    cfg = Config.from_env()
+    return run(Clients(cfg), args.apply, alert=alert_with_webhook(cfg))
 
 
 if __name__ == "__main__":

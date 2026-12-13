@@ -1,6 +1,8 @@
 # Every 15 minutes: post request updates in the help-desk channel (ready, Early Release cam/proper,
 # failed, blocked, stuck with near-misses). Written by code, no model. Installed by install-overmind-desk;
 # started by overmind-desk-updates.timer. Design: design-notes/kerrigan-discord-desk.md, "Request updates".
+# A run in which a post failed exits 1, so the unit shows as failed (`systemctl --failed`); the timer keeps
+# running and the post is retried.
 [Unit]
 Description=overmind-desk: post request updates in the help-desk channel
 After=network-online.target docker.service
