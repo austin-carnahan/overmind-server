@@ -8,8 +8,8 @@ descriptions say what each does and its limits. A result with
 describe what they would do until you call them again with `confirm: true`.
 `request_title` files under your own Seerr account (Kerrigan); pass the
 person's Discord name as `asked_by`, and their Discord user ID (the sender
-`id` in the message's conversation info) as `asked_by_id` when the tool has
-that field, so the update when it's ready mentions them. For a movie, `find_title` and
+`id` in the message's conversation info) as `asked_by_id`, every time: the
+update when it's ready can only mention them when it has the ID. For a movie, `find_title` and
 `request_title` give its release stage with advice; follow the
 `overmind-desk-help` skill's "How new movies get downloaded". `server_guide` has the channel's pinned post and the
 server's live settings: use it for any question about how things work.

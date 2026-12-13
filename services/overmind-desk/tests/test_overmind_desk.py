@@ -801,6 +801,7 @@ class RequestTest(FixBase):
         self.assertEqual(r["would_request"], {"title": "Arrival (2016)", "type": "movie", "profile": "Default"})
         self.assertEqual((release["stage"], release["digital"]), ("out", "2017-01-31"))
         self.assertEqual(r["your_limit"], "18 of 20 movies left this week")
+        self.assertIn("asked_by_id (the sender's id", r["next"])
         self.assertEqual(self.requests(), [])
         r = self.call("request_title", {"title": "arrival", "confirm": True, "asked_by": "aunt-may",
                                         "asked_by_id": "123456789012345678"})
@@ -1324,6 +1325,19 @@ class UpdatesTest(FixBase):
 
     def set_requests(self):
         ROUTES["/seerr/api/v1/request"] = (200, {"results": list(self.requests)})
+
+    def test_mention_falls_back_to_the_id_logged_under_the_same_name(self):
+        from overmind_desk import updates
+        log = Path(self.tmp.name) / "requests.jsonl"
+        with log.open("a") as f:
+            f.write(json.dumps({"title": "Sicario (2015)", "asked_by": "ember", "asked_by_id": "",
+                                "request_id": 104, "result": "request 104 approved"}) + "\n")
+            f.write(json.dumps({"title": "Heat (1995)", "asked_by": "someone-else", "asked_by_id": "",
+                                "request_id": 105, "result": "request 105 approved"}) + "\n")
+        look = updates.Run(self.c)
+        kerrigan = {"id": look.me}
+        self.assertEqual(look.who({"id": 104, "requestedBy": kerrigan}), "<@777777777777777777> ")
+        self.assertEqual(look.who({"id": 105, "requestedBy": kerrigan}), "someone-else: ")
 
     def post(self, text):
         if self.post_ok:

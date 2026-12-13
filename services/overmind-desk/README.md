@@ -102,8 +102,9 @@ At most 8 posts a run. The first run (no `updates.json`) records every
 request and posts nothing, except that requests from the last 3 days keep
 their stuck checks.
 
-Mentions: Kerrigan's requests use `asked_by_id` from `requests.jsonl`
-(older entries: the name, no mention); requests made in Seerr name the
+Mentions: Kerrigan's requests use `asked_by_id` from `requests.jsonl`.
+An entry without one uses the ID logged with another request under the
+same name, else just the name (no mention, so no notification); requests made in Seerr name the
 person's Seerr user, without a mention.
 
 Posting: `sudo -n -u openclaw /usr/local/bin/kerrigan-desk-post` with the

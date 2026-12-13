@@ -156,7 +156,13 @@ class Run:
             entry = self.log.get(str(q.get("id"))) or {}
             if str(entry.get("asked_by_id") or "").isdigit():
                 return f"<@{entry['asked_by_id']}> "
-            return f"{entry['asked_by']}: " if entry.get("asked_by") else ""
+            if not entry.get("asked_by"):
+                return ""
+            # no ID on this request: use the one logged with another request under the same name
+            for other in self.log.values():
+                if other.get("asked_by") == entry["asked_by"] and str(other.get("asked_by_id") or "").isdigit():
+                    return f"<@{other['asked_by_id']}> "
+            return f"{entry['asked_by']}: "
         # made in Seerr: Seerr doesn't know anyone's Discord account, so the post names them
         name = by.get("displayName") or by.get("jellyfinUsername") or by.get("username")
         return f"{name}: " if name else ""

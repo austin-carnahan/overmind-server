@@ -36,8 +36,10 @@ The usual sequence:
    catalogs unless they mean it). For a movie, the dry run's `release`
    says where it is; follow "How new movies get downloaded" below (in
    theaters: ask whether they want Early Release or to wait). Then call
-   again with `confirm: true`, with `asked_by` (and `asked_by_id`, when
-   the tool has that field).
+   again with `confirm: true`, `asked_by` (their Discord name) and
+   `asked_by_id` (the sender's `id` in the message's conversation info).
+   Always pass both: the update can only mention them, which is what
+   notifies them, when it has the ID.
 3. Confirm in one short line ("Requested: Title (Year)."), plus what the
    tool's `next` says about where the title is (not out yet, still in
    theaters). Don't explain the updates on every request: the pinned post

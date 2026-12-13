@@ -646,6 +646,11 @@ written by the desk's code.
     sender's Discord ID from the message's metadata, and logs it with the
     Seerr request id. Older entries have only a username: named, not
     mentioned.
+    Until 2026-12-13 she never passed it: the skill and TOOLS.md said
+    "when the tool has that field", and she calls the tool without reading
+    its schema, so she left it out every time. Now the dry run's `next`
+    asks for it by name, the skill and TOOLS.md say always, and an entry
+    without an ID borrows the one logged under the same name.
   - Requests made in Seerr: the post names their Seerr user, without a
     mention. Seerr has an optional per-user Discord ID field, but filling
     it in means finding your Discord user ID in Developer Mode; the admin

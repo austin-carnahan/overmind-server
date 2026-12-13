@@ -560,7 +560,9 @@ def request_title(c: Clients, title: str, year: int | None, media_type: str | No
                 "what_it_does": "Files a request in Seerr under your account (Kerrigan), approved automatically. "
                                 "Radarr or Sonarr then search right away and it downloads the usual way.",
                 "next": "Confirm the exact title and year (and the seasons) with the person, then call again with "
-                        "confirm=true."}
+                        "confirm=true, asked_by (their Discord name) and asked_by_id (the sender's id in this "
+                        "message's conversation info). Without asked_by_id the update can't mention them, so "
+                        "they aren't notified when it's ready."}
     body["userId"] = me["id"]
     code, res = c.seerr_post("/request", body)
     res = res if isinstance(res, dict) else {}
