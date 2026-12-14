@@ -620,14 +620,21 @@ written by the desk's code.
     when its stage changes or new near-misses turn up; indexer searches
     stop two weeks after the first. Searching the wider web stays
     Kerrigan's, when someone replies.
-- **As the bot, so Reply works.** Posts go through OpenClaw's `message send`
-  on the desk account, so replying to an update is a reply to the bot and
+- **As the bot, so Reply works.** Posts go through the OpenClaw Gateway's
+  `send` method (`openclaw gateway call send`) on the desk account, so replying to an update is a reply to the bot and
   starts her turn with the update in view. The desk runs as its own user
   and the Gateway as `openclaw`, so a root-owned wrapper,
   `/usr/local/bin/kerrigan-desk-post`, takes the message on stdin and posts
   it to the one channel named in `/etc/kerrigan-desk/post-channel`; the
   desk's sudoers line allows exactly that wrapper, with no arguments, as
-  `openclaw`. (The file was first put in `/etc/overmind-desk`, which
+  `openclaw`. Until 2026-12-13 it used `openclaw message send`, which
+  loads and snapshots the Discord plugin in a new process each time: a
+  profile on the Pi 4 showed about 70 s, 700 MB and constant disk reads
+  per post, against about 7 s and 230 MB through the Gateway, which already
+  has Discord connected (its own send took 0.6 s; the rest is the CLI
+  starting). The cost of the Gateway path: no posts while the Gateway is
+  down, which the update job reports like any failed post.
+  (The file was first put in `/etc/overmind-desk`, which
   `openclaw` can't enter: every post failed for three days, quietly,
   because the run still exited 0. Since 2026-12-13 a failed post makes the
   run exit 1 and pings the admin through the pinned post's webhook, once a

@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
-# Post one message to the help-desk channel as Kerrigan's bot, through OpenClaw, so a Discord Reply to it
-# reaches her. The request updates (overmind_desk/updates.py) call it as
+# Post one message to the help-desk channel as Kerrigan's bot, through the running OpenClaw Gateway, so a
+# Discord Reply to it reaches her. The request updates (overmind_desk/updates.py) call it as
 #   sudo -n -u openclaw /usr/local/bin/kerrigan-desk-post <<< "text"
 # sudoers.d/overmind-desk lets overmind-desk run exactly this, as openclaw, with no arguments. It only ever
 # posts to the channel in /etc/kerrigan-desk/post-channel (root-owned, written by install-overmind-desk), on
 # the desk account. That file is NOT under /etc/overmind-desk: openclaw can't enter that folder (it holds the
 # desk's keys), which is why no update could post from 2026-12-10 to 2026-12-13.
 # Installed to /usr/local/bin by install-overmind-desk. Exit status is OpenClaw's: 0 sent.
+#
+# It asks the Gateway (`openclaw gateway call send`), which already has Discord connected: about 7 s and
+# 230 MB on the Pi 4, nearly all of it the CLI starting. `openclaw message send` loads and snapshots the
+# Discord plugin in a fresh process on every call instead: about 70 s and 700 MB (profiled 2026-12-13).
+# The idempotency key is the channel, day and text, so a retried post the Gateway already sent isn't
+# sent twice. If the Gateway is down the post fails, and the update job reports it (see updates.py).
 #
 #   sudo -u openclaw /usr/local/bin/kerrigan-desk-post --check    posts nothing: can it read its channel
 #                                                                 and find OpenClaw? (the installer runs this)
@@ -31,6 +37,11 @@ fi
 msg=$(head -c 4000)
 [ -n "${msg//[[:space:]]/}" ] || { echo "empty message; nothing posted" >&2; exit 2; }
 cd /home/openclaw
+params=$(printf '%s' "$msg" | python3 -c '
+import hashlib, json, sys, time
+channel, msg = sys.argv[1], sys.stdin.read()
+key = hashlib.sha256(f"{channel}\n{time.strftime('"'"'%Y-%m-%d'"'"')}\n{msg}".encode()).hexdigest()[:32]
+print(json.dumps({"channel": "discord", "accountId": "desk", "to": f"channel:{channel}", "message": msg,
+                  "idempotencyKey": f"kerrigan-desk-post-{key}"}))' "$channel")
 exec env -i HOME=/home/openclaw PATH=/usr/local/bin:/usr/bin:/bin \
-    "$openclaw" message send --channel discord --account desk \
-    --target "channel:$channel" --message "$msg" --json
+    "$openclaw" gateway call send --json --timeout 60000 --params "$params"

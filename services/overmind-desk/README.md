@@ -110,7 +110,9 @@ person's Seerr user, without a mention.
 Posting: `sudo -n -u openclaw /usr/local/bin/kerrigan-desk-post` with the
 text on stdin. The wrapper ([kerrigan-desk-post](kerrigan-desk-post))
 posts only to the channel in `/etc/kerrigan-desk/post-channel`, on the desk
-account, with `openclaw message send`; sudoers allows exactly that command,
+account, through the running Gateway (`openclaw gateway call send`, about
+7 s and 230 MB per post; `openclaw message send` loads the Discord plugin
+in a fresh process, about 70 s and 700 MB); sudoers allows exactly that command,
 no arguments. The channel file has its own world-readable folder because
 the wrapper runs as `openclaw`, which can't enter `/etc/overmind-desk`
 (0750, the desk's keys). With the file there, every post failed from
